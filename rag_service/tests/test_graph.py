@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from rag_service.graph.builder import build_graph, create_checkpointer
@@ -176,6 +176,33 @@ def test_openai_parallel_tool_calls_capped() -> None:
     response = ask(make_graph("openai", model, retriever), "소상공인 지원은?")
     assert len(retriever.queries) == 2
     assert response.answer_type == "rag"
+
+
+class BrokenRetriever(FakeRetriever):
+    """검색할 때마다 예외를 던지는 가짜 검색 함수."""
+
+    def retrieve(self, query: str, numbering: dict[str, int]) -> Retrieval:
+        """항상 예외를 던진다."""
+        raise RuntimeError("검색 실패")
+
+
+def test_openai_tool_error_keeps_session_usable() -> None:
+    """툴이 예외를 던져도 응답이 나오고, 다음 질문의 메시지에 짝 없는 tool_calls가 없다."""
+    model = make_model(
+        tool_call("t1"), AIMessage(ANSWER), tool_call("t2"), AIMessage(ANSWER)
+    )
+    graph = make_graph("openai", model, BrokenRetriever())
+    first = ask(graph, "첫 질문")
+    assert first.answer_type == "no_answer"
+    second = ask(graph, "둘째 질문")
+    assert second.answer_type == "no_answer"
+
+    # 둘째 질문에서 모델이 처음 받은 메시지(calls[2])를 검사한다.
+    messages = model.calls[2]
+    answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
+    requested = {c["id"] for m in messages if isinstance(m, AIMessage) for c in m.tool_calls}
+    assert requested == {"t1"}
+    assert requested <= answered
 
 
 def test_follow_up_query() -> None:

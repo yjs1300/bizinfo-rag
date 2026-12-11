@@ -255,12 +255,16 @@ class AskNodes:
         return "assemble"
 
     def collect(self, state: AskState) -> dict[str, Any]:
-        """(OpenAI) 방금 실행된 툴 결과의 묶기 결과를 상태에 합친다."""
+        """(OpenAI) 방금 실행된 툴 결과의 묶기 결과를 상태에 합친다.
+
+        툴이 오류를 낸 메시지(artifact가 `GroupingResult`가 아님)는 건너뛴다.
+        """
         results: list[GroupingResult] = []
         for message in reversed(state["messages"]):
             if not isinstance(message, ToolMessage):
                 break
-            results.append(message.artifact)
+            if isinstance(message.artifact, GroupingResult):
+                results.append(message.artifact)
         results.reverse()
 
         evidence = state["evidence"]
@@ -275,7 +279,7 @@ class AskNodes:
             "related": related,
             "numbering": numbering,
             "tool_calls": state["tool_calls"] + len(results),
-            "searched": True,
+            "searched": state["searched"] or bool(results),
         }
 
     def assemble(self, state: AskState) -> dict[str, Any]:

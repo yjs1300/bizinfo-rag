@@ -88,7 +88,7 @@ def _build_tool_graph(
     graph = StateGraph(AskState)
     graph.add_node("prepare", nodes.prepare)
     graph.add_node("agent", nodes.agent)
-    graph.add_node("tools", ToolNode([search_tool]))
+    graph.add_node("tools", ToolNode([search_tool], handle_tool_errors=True))
     graph.add_node("collect", nodes.collect)
     graph.add_node("assemble", nodes.assemble)
     graph.add_edge(START, "prepare")

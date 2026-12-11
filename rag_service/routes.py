@@ -9,6 +9,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 from langgraph.graph.state import CompiledStateGraph
 
+from rag_service.database import Database
 from rag_service.repository import NoticeRepository
 from rag_service.schemas import (
     AskRequest,
@@ -28,11 +29,13 @@ class Services:
         graph: 컴파일된 질문 처리 그래프.
         repository: 공고 상세·계보 조회 객체.
         llm_provider: 로그에 남길 LLM 공급자 이름.
+        database: 종료할 때 닫을 DB. 없으면 닫을 것이 없다.
     """
 
     graph: CompiledStateGraph
     repository: NoticeRepository
     llm_provider: str = "unknown"
+    database: Database | None = None
 
 
 def create_router(get_services: Callable[[], Services]) -> APIRouter:

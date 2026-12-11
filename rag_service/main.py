@@ -60,6 +60,7 @@ def build_services() -> Services:
         graph=graph,
         repository=NoticeRepository(database),
         llm_provider=settings.llm_provider,
+        database=database,
     )
 
 
@@ -76,14 +77,19 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        """시작할 때 협력 객체를 만든다. 실패하면 앱이 시작되지 않는다."""
+        """시작할 때 협력 객체를 만들고, 끝날 때 DB 연결을 닫는다. 실패하면 시작되지 않는다."""
         if services is None:
             try:
                 app.state.services = build_services()
             except Exception:
                 _logger.exception("서버 시작 준비 실패")
                 raise
-        yield
+        try:
+            yield
+        finally:
+            database = app.state.services.database
+            if database is not None:
+                database.close()
 
     app = FastAPI(title="rag_service", lifespan=lifespan)
     if services is not None:

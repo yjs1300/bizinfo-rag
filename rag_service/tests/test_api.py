@@ -170,5 +170,28 @@ def test_build_services_fails_when_db_down(monkeypatch: pytest.MonkeyPatch) -> N
         build_services()
 
 
+def test_lifespan_closes_database() -> None:
+    """앱이 끝나면 서비스가 가진 DB를 닫는다."""
+
+    class FakeDatabase:
+        """`close()` 호출을 기록하는 가짜 DB."""
+
+        closed = False
+
+        def close(self) -> None:
+            """닫힘을 기록한다."""
+            self.closed = True
+
+    database = FakeDatabase()
+    services = Services(
+        graph=FakeGraph(),  # type: ignore[arg-type]
+        repository=FakeRepository(),  # type: ignore[arg-type]
+        database=database,  # type: ignore[arg-type]
+    )
+    with TestClient(create_app(services)):
+        assert not database.closed
+    assert database.closed
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

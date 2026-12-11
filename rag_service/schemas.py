@@ -13,11 +13,11 @@ class AskRequest(BaseModel):
 
     Attributes:
         question: 질문. 앞뒤 공백을 제거한 뒤 1~500자.
-        session_id: 이어서 질문을 묶는 세션 ID.
+        session_id: 이어서 질문을 묶는 세션 ID. 1~100자.
     """
 
     question: str = Field(min_length=1, max_length=500)
-    session_id: str
+    session_id: str = Field(min_length=1, max_length=100)
 
     @field_validator("question", mode="before")
     @classmethod

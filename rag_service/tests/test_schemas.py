@@ -50,6 +50,19 @@ def test_question_too_long_rejected() -> None:
         AskRequest(question="가" * 501, session_id="s1")
 
 
+@pytest.mark.parametrize("session_id", ["", "s" * 101])
+def test_session_id_length_rejected(session_id: str) -> None:
+    """session_id가 비었거나 100자를 넘으면 거절한다."""
+    with pytest.raises(ValidationError):
+        AskRequest(question="q", session_id=session_id)
+
+
+def test_session_id_boundary_ok() -> None:
+    """session_id 1자와 100자는 받아들인다."""
+    assert AskRequest(question="q", session_id="s").session_id == "s"
+    assert len(AskRequest(question="q", session_id="s" * 100).session_id) == 100
+
+
 def test_question_stripped() -> None:
     """질문 앞뒤 공백은 제거한다."""
     assert AskRequest(question="  업력 ", session_id="s1").question == "업력"

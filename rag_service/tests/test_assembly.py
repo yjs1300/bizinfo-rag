@@ -54,6 +54,22 @@ def test_split_answer_lines() -> None:
     assert lines == ["A: 내용 [1]", "B: 내용 [2]"]
 
 
+def test_split_answer_keeps_plain_lines() -> None:
+    """요약 줄과 끝 안내 줄이 모두 answer에 남고 bullet은 answer에 없다."""
+    answer, lines = split_answer(
+        "요약입니다.\n- A: 내용 [1]\n- B: 내용 [2]\n최종 자격은 원문에서 확인하세요."
+    )
+    assert answer == "요약입니다.\n최종 자격은 원문에서 확인하세요."
+    assert lines == ["A: 내용 [1]", "B: 내용 [2]"]
+
+
+def test_split_answer_first_line_bullet() -> None:
+    """첫 줄이 bullet이어도 answer에 중복되지 않는다."""
+    answer, lines = split_answer("- A: 내용 [1]\n안내 줄")
+    assert answer == "안내 줄"
+    assert lines == ["A: 내용 [1]"]
+
+
 def test_split_answer_broken_format() -> None:
     """'- ' 줄이 없으면 전체가 answer, answer_lines는 빈 목록."""
     answer, lines = split_answer("한 줄\n두 줄")
@@ -83,6 +99,22 @@ def test_no_evidence_marker() -> None:
     assert response.notices == []
 
 
+@pytest.mark.parametrize("text", ["NO_EVIDENCE.", "  NO_EVIDENCE: 근거 없음\n"])
+def test_no_evidence_marker_variants(text: str) -> None:
+    """NO_EVIDENCE로 시작하면(뒤에 문장부호가 붙어도) no_answer."""
+    groups = [make_group(1)]
+    response = assemble_response(text, groups, groups, True, TODAY, 0)
+    assert response.answer_type == "no_answer"
+
+
+def test_searched_but_no_evidence_is_no_answer() -> None:
+    """검색은 했지만 근거 공고가 0건이면 no_answer."""
+    response = assemble_response("답 [1]", [], [], True, TODAY, 0)
+    assert response.answer_type == "no_answer"
+    assert response.citations == []
+    assert response.notices == []
+
+
 def test_no_answer_text_wording() -> None:
     """근거 없음 문구는 설계서 문구와 정확히 같다."""
     assert NO_ANSWER_TEXT == (
@@ -105,8 +137,8 @@ def test_cited_numbers_only() -> None:
     groups = [make_group(1), make_group(2), make_group(3)]
     response = assemble_response("요약\n- 내용 [2]", groups, groups, True, TODAY, 5)
     assert response.answer_type == "rag"
-    assert {c.n for c in response.citations} == {2}
-    assert len(response.citations) == 2
+    assert [c.n for c in response.citations] == [2]
+    assert response.citations[0].chunk_id == "c2-1"
     assert response.citations[0].field == "섹션1"
     assert len(response.citations[0].snippet) == 120
     assert response.latency_ms == 5
@@ -117,7 +149,7 @@ def test_unknown_number_falls_back() -> None:
     """근거에 없는 [9]만 있으면 근거 공고 전체가 출처."""
     groups = [make_group(1), make_group(2), make_group(3)]
     response = assemble_response("답 [9]", groups, groups, True, TODAY, 0)
-    assert {c.n for c in response.citations} == {1, 2, 3}
+    assert [c.n for c in response.citations] == [1, 2, 3]
     assert [c.cited_n for c in response.notices] == [1, 2, 3]
 
 

@@ -30,19 +30,22 @@ def split_answer(text: str) -> tuple[str, list[str]]:
         text: LLM 답변 글.
 
     Returns:
-        (answer, answer_lines). `"- "` 줄이 없으면 글 전체가 answer이고
-        answer_lines는 빈 목록이다.
+        (answer, answer_lines). answer는 `"- "`로 시작하지 않는 줄을 순서대로
+        줄바꿈으로 이은 값이고, answer_lines는 `"- "` 줄(접두어 제거)이다.
+        `"- "` 줄이 없으면 글 전체가 answer이고 answer_lines는 빈 목록이다.
     """
     stripped = text.strip()
-    lines = stripped.splitlines()
-    bullets = [
-        line.strip()[len(_LINE_PREFIX):]
-        for line in lines
-        if line.strip().startswith(_LINE_PREFIX)
-    ]
+    plain: list[str] = []
+    bullets: list[str] = []
+    for line in stripped.splitlines():
+        line = line.strip()
+        if line.startswith(_LINE_PREFIX):
+            bullets.append(line[len(_LINE_PREFIX):])
+        elif line:
+            plain.append(line)
     if not bullets:
         return stripped, []
-    return lines[0].strip(), bullets
+    return "\n".join(plain), bullets
 
 
 def notice_status(apply_end: date | None, today: date) -> tuple[str, str | None]:
@@ -82,9 +85,14 @@ def assemble_response(
         latency_ms: 응답 시간(ms).
 
     Returns:
-        `no_answer`(검색 안 함 또는 `NO_EVIDENCE`) 또는 `rag` 응답.
+        `no_answer`(검색 안 함, 근거 0건, 또는 `NO_EVIDENCE`로 시작하는 답) 또는
+        `rag` 응답. 출처는 인용된 공고당 1건(가장 가까운 청크)이다.
     """
-    if not searched or answer_text.strip() == NO_EVIDENCE:
+    if (
+        not searched
+        or not evidence
+        or answer_text.strip().startswith(NO_EVIDENCE)
+    ):
         return AskResponse(
             answer_type="no_answer",
             answer=NO_ANSWER_TEXT,
@@ -117,20 +125,19 @@ def assemble_response(
 
 
 def _build_citations(groups: list[NoticeGroup]) -> list[Citation]:
-    """출처 공고의 청크마다 Citation 하나를 만든다."""
+    """출처 공고마다 가장 가까운 청크(`hits[0]`)로 Citation 하나를 만든다."""
     return [
         Citation(
             n=group.n,
             announcement_id=group.announcement_id,
-            chunk_id=hit.chunk_id,
+            chunk_id=group.hits[0].chunk_id,
             title=group.title,
             agency=group.organization,
-            field=hit.section_title,
-            snippet=hit.content[:_SNIPPET_LENGTH],
-            page_no=hit.page_no,
+            field=group.hits[0].section_title,
+            snippet=group.hits[0].content[:_SNIPPET_LENGTH],
+            page_no=group.hits[0].page_no,
         )
         for group in groups
-        for hit in group.hits
     ]
 
 

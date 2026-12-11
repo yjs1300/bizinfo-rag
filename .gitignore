@@ -2,6 +2,6 @@
 .env.*
 !.env.example
 rag_exec_*
-docs/
+/docs/
 *.pptx
 .DS_Store

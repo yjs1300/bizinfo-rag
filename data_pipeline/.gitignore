@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# 수집 원본·첨부·처리 기록에는 개인정보가 들어 있어 Git에 올리지 않습니다.
+data/
+# 팀 공유 덤프(16MB)와 전달용 ZIP은 Git 대신 파일로 전달합니다.
+share/
+handoff/

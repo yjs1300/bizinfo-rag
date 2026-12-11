@@ -1,0 +1,15 @@
+# 파이썬 3.11 기준. 설치: python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+#
+# [팀원(검색·답변 담당)에게 꼭 필요한 것] DB 접속 + 질문 임베딩(embed_query)
+PyMySQL==1.2.4
+python-dotenv==1.2.4
+numpy==2.4.6
+torch==2.15.0
+transformers==5.27.0
+sentence-transformers==6.3.0   # 첫 실행 때 KURE-v1 모델(약 2.3GB)을 자동으로 내려받습니다.
+
+# [데이터 파이프라인 전체(수집·공고문 변환)를 다시 돌릴 때만 필요]
+requests==2.34.2
+urllib3==2.8.0
+docling==2.157.0               # PDF -> Markdown
+hwpx-tomd==0.5.1               # HWPX -> Markdown

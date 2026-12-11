@@ -8,9 +8,8 @@ import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from langgraph.checkpoint.memory import MemorySaver
 
-from rag_service.graph.builder import build_graph
+from rag_service.graph.builder import build_graph, create_checkpointer
 from rag_service.graph.nodes import NO_ANSWER_TEXT
 from rag_service.grouping import NoticeGrouper
 from rag_service.prompts import PromptBuilder
@@ -109,7 +108,7 @@ def make_graph(provider: str, model: FakeChat, retriever: FakeRetriever) -> Any:
     """공급자에 맞는 그래프를 메모리 체크포인터로 만든다."""
     env = {"LLM_PROVIDER": provider, "OPENAI_API_KEY": "test-key"}
     return build_graph(
-        Settings.from_env(env), retriever, model, PromptBuilder(), MemorySaver()
+        Settings.from_env(env), retriever, model, PromptBuilder(), create_checkpointer()
     )
 
 
@@ -203,6 +202,19 @@ def test_follow_up_query_openai() -> None:
     response = ask(graph, "둘째 질문")
     assert retriever.queries == ["첫 질문", "첫 질문 둘째 질문"]
     assert response.answer_type == "rag"
+
+
+def test_follow_up_has_no_serializer_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """두 번째 질문에서 체크포인트를 되살릴 때 미등록 타입 경고가 없다."""
+    retriever = FakeRetriever()
+    model = make_model(AIMessage(ANSWER), AIMessage(ANSWER))
+    graph = make_graph("qwen", model, retriever)
+    with caplog.at_level("WARNING"):
+        ask(graph, "첫 질문")
+        ask(graph, "둘째 질문")
+    assert "unregistered type" not in caplog.text
 
 
 if __name__ == "__main__":

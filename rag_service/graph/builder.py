@@ -2,6 +2,8 @@
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode
@@ -12,6 +14,21 @@ from rag_service.graph.tools import make_search_tool
 from rag_service.prompts import PromptBuilder
 from rag_service.retrieval import NoticeRetriever
 from rag_service.settings import Settings
+
+_CHECKPOINT_TYPES = (
+    ("rag_service.search.base", "ChunkHit"),
+    ("rag_service.grouping", "NoticeGroup"),
+)
+
+
+def create_checkpointer() -> MemorySaver:
+    """상태에 담기는 `ChunkHit`·`NoticeGroup`을 되살릴 수 있게 등록한 메모리 체크포인터를 만든다.
+
+    Returns:
+        직렬화기에 두 타입을 허용 등록한 `MemorySaver`.
+    """
+    serde = JsonPlusSerializer(allowed_msgpack_modules=_CHECKPOINT_TYPES)
+    return MemorySaver(serde=serde)
 
 
 def build_graph(

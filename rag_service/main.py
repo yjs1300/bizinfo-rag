@@ -6,11 +6,10 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
-from langgraph.checkpoint.memory import MemorySaver
 
 from rag_service.database import Database
 from rag_service.embedder import QueryEmbedder
-from rag_service.graph.builder import build_graph
+from rag_service.graph.builder import build_graph, create_checkpointer
 from rag_service.grouping import NoticeGrouper
 from rag_service.llm import create_chat_model
 from rag_service.prompts import PromptBuilder
@@ -54,7 +53,7 @@ def build_services() -> Services:
         QueryEmbedder(), create_searcher(settings, database), NoticeGrouper(), prompts
     )
     graph = build_graph(
-        settings, retriever, create_chat_model(settings), prompts, MemorySaver()
+        settings, retriever, create_chat_model(settings), prompts, create_checkpointer()
     )
     return Services(
         graph=graph,

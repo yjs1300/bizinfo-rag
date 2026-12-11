@@ -1,0 +1,108 @@
+"""NoticeRepository 테스트. 로컬 MariaDB가 필요하다."""
+
+from datetime import date
+
+import pytest
+
+from rag_service.database import Database
+from rag_service.repository import NoticeRepository
+from rag_service.settings import Settings
+
+TODAY = date(2026, 12, 12)
+
+
+@pytest.fixture(scope="module")
+def database() -> Database:
+    """실제 설정으로 만든 DB 객체."""
+    return Database(Settings.from_env())
+
+
+def _pick(database: Database, sql: str) -> dict:
+    """예시 행 하나를 SQL로 고른다."""
+    with database.connect() as connection, connection.cursor() as cursor:
+        cursor.execute(sql)
+        return cursor.fetchone()
+
+
+_ATTACHMENT_SQL = (
+    "SELECT c.chunk_id, c.announcement_id, c.document_id, c.seq FROM document_chunks c"
+    " WHERE c.source_type = 'attachment' AND c.seq >= 1 AND EXISTS ("
+    "SELECT 1 FROM document_chunks p WHERE p.document_id = c.document_id AND p.seq = c.seq - 1)"
+    " AND EXISTS (SELECT 1 FROM document_chunks n WHERE n.document_id = c.document_id"
+    " AND n.seq = c.seq + 1) LIMIT 1"
+)
+_SUMMARY_SQL = (
+    "SELECT chunk_id, announcement_id FROM document_chunks"
+    " WHERE source_type = 'api_summary' LIMIT 1"
+)
+
+
+@pytest.mark.db
+def test_notice_with_neighbors(database: Database) -> None:
+    """첨부 청크는 seq-1, seq, seq+1이 순서대로 오고 가운데만 근거다."""
+    row = _pick(database, _ATTACHMENT_SQL)
+
+    notice = NoticeRepository(database).get_notice(
+        row["announcement_id"], [row["chunk_id"]], TODAY
+    )
+
+    assert notice is not None
+    seqs = [chunk.seq for chunk in notice.body]
+    assert seqs == [row["seq"] - 1, row["seq"], row["seq"] + 1]
+    assert [chunk.is_evidence for chunk in notice.body] == [False, True, False]
+    assert notice.body[1].chunk_id == row["chunk_id"]
+
+
+@pytest.mark.db
+def test_notice_summary_chunk(database: Database) -> None:
+    """사업개요 청크는 앞뒤 없이 그 청크만 돌려준다."""
+    row = _pick(database, _SUMMARY_SQL)
+
+    notice = NoticeRepository(database).get_notice(
+        row["announcement_id"], [row["chunk_id"]], TODAY
+    )
+
+    assert notice is not None
+    assert [chunk.chunk_id for chunk in notice.body] == [row["chunk_id"]]
+    assert notice.body[0].is_evidence is True
+
+
+@pytest.mark.db
+def test_notice_missing(database: Database) -> None:
+    """없는 공고는 None."""
+    assert NoticeRepository(database).get_notice("NO_SUCH_ID", [], TODAY) is None
+
+
+@pytest.mark.db
+def test_lineage_attachment(database: Database) -> None:
+    """첨부 청크의 계보는 documents가 있고 qdrant는 None이다."""
+    row = _pick(database, _ATTACHMENT_SQL)
+
+    lineage = NoticeRepository(database).get_lineage(row["chunk_id"])
+
+    assert lineage is not None
+    assert lineage.qdrant is None
+    assert lineage.rdb.documents is not None
+    assert lineage.rdb.documents["document_id"] == row["document_id"]
+    assert lineage.announcement["announcement_id"] == row["announcement_id"]
+
+
+@pytest.mark.db
+def test_lineage_summary_chunk(database: Database) -> None:
+    """사업개요 청크의 계보는 documents가 None이다."""
+    row = _pick(database, _SUMMARY_SQL)
+
+    lineage = NoticeRepository(database).get_lineage(row["chunk_id"])
+
+    assert lineage is not None
+    assert lineage.rdb.documents is None
+
+
+@pytest.mark.db
+def test_lineage_missing(database: Database) -> None:
+    """없는 청크는 None."""
+    assert NoticeRepository(database).get_lineage("NO_SUCH_CHUNK") is None
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

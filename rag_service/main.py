@@ -1,0 +1,88 @@
+"""FastAPI 앱 생성과 실행 진입점."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import uvicorn
+from fastapi import FastAPI
+from langgraph.checkpoint.memory import MemorySaver
+
+from rag_service.database import Database
+from rag_service.embedder import QueryEmbedder
+from rag_service.graph.builder import build_graph
+from rag_service.grouping import NoticeGrouper
+from rag_service.llm import create_chat_model
+from rag_service.prompts import PromptBuilder
+from rag_service.repository import NoticeRepository
+from rag_service.retrieval import NoticeRetriever
+from rag_service.routes import Services, create_router
+from rag_service.search.mariadb import create_searcher
+from rag_service.settings import Settings
+
+_logger = logging.getLogger("rag_service")
+
+
+def build_services() -> Services:
+    """설정을 읽어 DB·임베더·검색기·LLM·그래프를 한 번 만든다.
+
+    Returns:
+        라우트가 쓸 협력 객체 묶음.
+
+    Raises:
+        Exception: 설정·DB·모델 준비에 실패하면 그대로 올린다(앱이 시작되지 않는다).
+    """
+    settings = Settings.from_env()
+    database = Database(settings)
+    prompts = PromptBuilder()
+    retriever = NoticeRetriever(
+        QueryEmbedder(), create_searcher(settings, database), NoticeGrouper(), prompts
+    )
+    graph = build_graph(
+        settings, retriever, create_chat_model(settings), prompts, MemorySaver()
+    )
+    return Services(
+        graph=graph,
+        repository=NoticeRepository(database),
+        llm_provider=settings.llm_provider,
+    )
+
+
+def create_app(services: Services | None = None) -> FastAPI:
+    """FastAPI 앱을 만든다.
+
+    Args:
+        services: 주어지면 그대로 쓴다(테스트용). `None`이면 시작할 때
+            `build_services()`로 한 번 만든다.
+
+    Returns:
+        `/docs`, `/redoc`이 켜진 앱.
+    """
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """시작할 때 협력 객체를 만든다. 실패하면 앱이 시작되지 않는다."""
+        if services is None:
+            try:
+                app.state.services = build_services()
+            except Exception:
+                _logger.exception("서버 시작 준비 실패")
+                raise
+        yield
+
+    app = FastAPI(title="rag_service", lifespan=lifespan)
+    if services is not None:
+        app.state.services = services
+    app.include_router(create_router(lambda: app.state.services))
+    return app
+
+
+def main() -> int:
+    """앱을 127.0.0.1:8000에서 실행한다."""
+    logging.basicConfig(level=logging.INFO)
+    uvicorn.run(create_app(), host="127.0.0.1", port=8000)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

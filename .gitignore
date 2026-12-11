@@ -5,3 +5,4 @@ rag_exec_*
 /docs/
 *.pptx
 .DS_Store
+.venv/

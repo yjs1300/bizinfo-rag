@@ -1,0 +1,41 @@
+# 저장소 전체의 Python 환경을 한 곳에서 관리한다. 설치: uv sync --all-groups
+# 각 파트 폴더의 requirements.txt는 팀원 원본으로 그대로 둔다. 버전을 바꿀 때는 이 파일도 함께 맞춘다.
+[project]
+name = "bizinfo-rag"
+version = "0.1.0"
+description = "지원사업 공고 RAG 프로젝트"
+requires-python = "==3.11.*"
+dependencies = []
+
+[dependency-groups]
+# data_pipeline/requirements.txt와 같은 버전
+data = [
+    "PyMySQL==1.2.4",
+    "python-dotenv==1.2.4",
+    "numpy==2.4.6",
+    "torch==2.15.0",
+    "transformers==5.27.0",
+    "sentence-transformers==6.3.0",
+    "requests==2.34.2",
+    "urllib3==2.8.0",
+    "docling==2.157.0",
+    "hwpx-tomd==0.5.1",
+]
+# ui/requirements.txt와 같은 조건
+ui = [
+    "streamlit>=1.46",
+    "requests>=2.31",
+    "pandas>=2.0",
+]
+# rag_service: 질문 임베딩은 data와 같은 버전을 써야 한다 (청크와 같은 모델·설정)
+rag = [
+    "PyMySQL==1.2.4",
+    "python-dotenv==1.2.4",
+    "numpy==2.4.6",
+    "torch==2.15.0",
+    "transformers==5.27.0",
+    "sentence-transformers==6.3.0",
+    "fastapi",
+    "uvicorn",
+    "langgraph",
+]

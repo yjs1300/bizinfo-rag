@@ -41,7 +41,7 @@
 ```
 답변 [1]
  └ 참조 공고: 공고ID · 공고명
-    └ Qdrant 청크: chunk_id · 섹션 · 유사도
+    └ Qdrant 청크: chunk_id · 섹션
        └ RDB 원본 행: document_chunks / documents / announcements 주요 칼럼
 ```
 
@@ -87,7 +87,7 @@
   "answer_lines": ["○○ 지원사업: … 대상은 업력 7년 이내 소상공인입니다. [1]"],
   "citations": [
     { "n": 1, "announcement_id": "PBLN_…", "chunk_id": "…", "title": "…", "agency": "…",
-      "field": "지원대상(섹션 제목)", "snippet": "근거 문장 일부", "page_no": 3, "score": 0.71 }
+      "field": "지원대상(섹션 제목)", "snippet": "근거 문장 일부", "page_no": 3 }
   ],
   "notices": [
     { "announcement_id": "PBLN_…", "title": "…", "agency": "…", "category": "…",
@@ -133,7 +133,7 @@
 }
 ```
 
-- 유사도는 이 API가 아니라 `citations[].score`에서 가져와 함께 보여 준다.
+- 검색이 Qdrant로 바뀌기 전까지 `qdrant`는 `null`이다. `null`이면 Qdrant 단계를 건너뛰고 "청크 → RDB 원본 행"만 보여 준다.
 
 ---
 

@@ -2,11 +2,20 @@
 
 import re
 from datetime import date
+from typing import Any
 
-from rag_service.grouping import NoticeGroup
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.tools import BaseTool
+
+from rag_service.graph.state import AskState
+from rag_service.grouping import GroupingResult, NoticeGroup
+from rag_service.prompts import PromptBuilder
+from rag_service.retrieval import NoticeRetriever
 from rag_service.schemas import AskResponse, Citation, NoticeCard
 
 NO_EVIDENCE = "NO_EVIDENCE"
+MAX_TOOL_CALLS = 2
 SOON_DAYS = 7
 _SNIPPET_LENGTH = 120
 _CITATION_PATTERN = re.compile(r"\[(\d+)\]")
@@ -137,3 +146,130 @@ def _build_card(group: NoticeGroup, cited: set[int], today: date) -> NoticeCard:
         apply_end=group.apply_end.isoformat() if group.apply_end else None,
         cited_n=group.n if group.n in cited else None,
     )
+
+
+def merge_groups(current: list[NoticeGroup], new: list[NoticeGroup]) -> list[NoticeGroup]:
+    """공고 ID가 같은 묶음은 하나로 합친다(먼저 나온 순서 유지, 나중 값 우선).
+
+    Args:
+        current: 이미 모은 공고 묶음.
+        new: 새로 찾은 공고 묶음.
+
+    Returns:
+        중복을 없앤 공고 묶음.
+    """
+    merged = {group.announcement_id: group for group in current}
+    for group in new:
+        merged[group.announcement_id] = group
+    return list(merged.values())
+
+
+class AskNodes:
+    """두 그래프가 쓰는 노드 함수 묶음."""
+
+    def __init__(
+        self,
+        retriever: NoticeRetriever,
+        chat_model: BaseChatModel,
+        prompts: PromptBuilder,
+        search_tool: BaseTool | None = None,
+    ) -> None:
+        """AskNodes를 만든다.
+
+        Args:
+            retriever: 검색 객체(Qwen 검색 노드가 쓴다).
+            chat_model: 채팅 모델.
+            prompts: 프롬프트 빌더.
+            search_tool: OpenAI 흐름의 검색 툴. Qwen 흐름에서는 `None`.
+        """
+        self._retriever = retriever
+        self._chat_model = chat_model
+        self._prompts = prompts
+        self._tool = search_tool
+
+    def prepare(self, state: AskState) -> dict[str, Any]:
+        """질문 단위 값을 초기화하고 검색어를 정한다."""
+        question = state["question"]
+        last_question = state.get("last_question")
+        search_query = f"{last_question} {question}" if last_question else question
+        return {
+            "search_query": search_query,
+            "tool_calls": 0,
+            "searched": False,
+            "evidence": [],
+            "related": [],
+            "messages": [HumanMessage(question)],
+        }
+
+    def search(self, state: AskState) -> dict[str, Any]:
+        """(Qwen) 검색어로 검색해 근거와 관련 공고를 상태에 담는다."""
+        retrieval = self._retriever.retrieve(
+            state["search_query"], state.get("numbering") or {}
+        )
+        grouping = retrieval.grouping
+        return {
+            "evidence": grouping.evidence,
+            "related": grouping.related,
+            "numbering": grouping.numbering,
+            "tool_calls": 1,
+            "searched": True,
+        }
+
+    def answer(self, state: AskState) -> dict[str, Any]:
+        """(Qwen) 근거 글을 넣어 툴 없이 답한다."""
+        history = state["messages"][:-1]  # 마지막은 방금 넣은 지금 질문이다.
+        evidence_text = self._prompts.format_evidence(state["evidence"])
+        messages = self._prompts.build_messages(state["question"], history, evidence_text)
+        return {"messages": [self._chat_model.invoke(messages)]}
+
+    def agent(self, state: AskState) -> dict[str, Any]:
+        """(OpenAI) 툴을 부를지 답할지 정한다. 검색이 상한에 닿으면 툴 없이 답한다."""
+        messages = [SystemMessage(self._prompts.system_prompt()), *state["messages"]]
+        if state["tool_calls"] >= MAX_TOOL_CALLS:
+            return {"messages": [self._chat_model.invoke(messages)]}
+        model = self._chat_model.bind_tools([self._tool])
+        return {"messages": [model.invoke(messages)]}
+
+    def route_after_agent(self, state: AskState) -> str:
+        """(OpenAI) 툴 호출이 있고 상한 미만이면 `tools`, 아니면 `assemble`."""
+        last = state["messages"][-1]
+        wants_tool = bool(getattr(last, "tool_calls", None))
+        if wants_tool and state["tool_calls"] < MAX_TOOL_CALLS:
+            return "tools"
+        return "assemble"
+
+    def collect(self, state: AskState) -> dict[str, Any]:
+        """(OpenAI) 방금 실행된 툴 결과의 묶기 결과를 상태에 합친다."""
+        results: list[GroupingResult] = []
+        for message in reversed(state["messages"]):
+            if not isinstance(message, ToolMessage):
+                break
+            results.append(message.artifact)
+        results.reverse()
+
+        evidence = state["evidence"]
+        related = state["related"]
+        numbering = dict(state.get("numbering") or {})
+        for grouping in results:
+            evidence = merge_groups(evidence, grouping.evidence)
+            related = merge_groups(related, grouping.related)
+            numbering.update(grouping.numbering)
+        return {
+            "evidence": evidence,
+            "related": related,
+            "numbering": numbering,
+            "tool_calls": state["tool_calls"] + len(results),
+            "searched": True,
+        }
+
+    def assemble(self, state: AskState) -> dict[str, Any]:
+        """마지막 답변으로 응답을 만들고 지금 질문을 `last_question`에 남긴다."""
+        response = assemble_response(
+            answer_text=state["messages"][-1].text,
+            evidence=state["evidence"],
+            related=state["related"],
+            searched=state["searched"],
+            today=date.today(),
+            latency_ms=0,  # API 경로(작업 10)가 실제 시간으로 덮어쓴다.
+        )
+        return {"response": response.model_dump(), "last_question": state["question"]}

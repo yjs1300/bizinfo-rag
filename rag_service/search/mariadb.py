@@ -1,5 +1,7 @@
 """MariaDB 벡터 검색 구현."""
 
+from datetime import date
+
 from embedding import to_vector_text
 
 from rag_service.database import Database
@@ -14,6 +16,7 @@ FROM chunk_embeddings e
 JOIN document_chunks c ON c.chunk_id = e.chunk_id
 JOIN announcements a   ON a.announcement_id = c.announcement_id
 WHERE a.is_active = 1
+  AND (a.apply_end IS NULL OR a.apply_end >= %s)
 ORDER BY dist
 LIMIT %s
 """
@@ -31,7 +34,9 @@ class MariaDBSearcher(ChunkSearcher):
         self._database = database
 
     def search(self, vector: list[float], limit: int) -> list[ChunkHit]:
-        """진행 중 공고의 청크를 거리 오름차순으로 찾는다.
+        """진행 중이고 마감일이 지나지 않은 공고의 청크를 거리 오름차순으로 찾는다.
+
+        마감일은 DB 서버 시간대에 흔들리지 않도록 앱의 오늘 날짜로 비교한다.
 
         Args:
             vector: 질문 임베딩.
@@ -41,7 +46,7 @@ class MariaDBSearcher(ChunkSearcher):
             거리 오름차순의 `ChunkHit` 목록.
         """
         with self._database.connect() as connection, connection.cursor() as cursor:
-            cursor.execute(_SEARCH_SQL, (to_vector_text(vector), limit))
+            cursor.execute(_SEARCH_SQL, (to_vector_text(vector), date.today(), limit))
             rows = cursor.fetchall()
         return [
             ChunkHit(

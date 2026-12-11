@@ -1,5 +1,7 @@
 """MariaDBSearcher 테스트. 로컬 MariaDB와 임베딩 모델이 필요하다."""
 
+from datetime import date
+
 import pytest
 from embedding import embed_query
 
@@ -31,6 +33,19 @@ def test_search_returns_active_hits() -> None:
         )
         active = {row["announcement_id"] for row in cursor.fetchall()}
     assert active == set(ids)
+
+
+@pytest.mark.db
+def test_search_excludes_past_deadline() -> None:
+    """is_active와 무관하게 마감일이 지난 공고는 결과에 없다."""
+    database = Database(Settings.from_env())
+    searcher = MariaDBSearcher(database)
+
+    hits = searcher.search(embed_query("명일전통시장 청년점포"), 20)
+
+    assert hits
+    today = date.today()
+    assert all(hit.apply_end is None or hit.apply_end >= today for hit in hits)
 
 
 if __name__ == "__main__":

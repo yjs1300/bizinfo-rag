@@ -20,6 +20,23 @@ from rag_service.search.mariadb import create_searcher
 from rag_service.settings import Settings
 
 _logger = logging.getLogger("rag_service")
+_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
+
+
+def configure_logging() -> None:
+    """`rag_service` 로거에 INFO 레벨과 콘솔 핸들러를 한 번만 붙인다.
+
+    `uvicorn rag_service.main:app`이나 Docker로 실행해도 요청 로그가 남도록
+    모듈을 가져올 때 호출한다. 이미 핸들러가 있으면 더 붙이지 않는다.
+    """
+    _logger.setLevel(logging.INFO)
+    if not _logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter(_LOG_FORMAT))
+        _logger.addHandler(handler)
+
+
+configure_logging()
 
 
 def _check_database(database: Database) -> None:
@@ -49,8 +66,11 @@ def build_services() -> Services:
     database = Database(settings)
     _check_database(database)
     prompts = PromptBuilder()
+    embedder = QueryEmbedder()
+    # 첫 요청이 모델 로드를 떠안지 않도록, 모델 로드 실패가 시작 실패로 드러나도록 미리 한 번 부른다.
+    embedder.embed("warmup")
     retriever = NoticeRetriever(
-        QueryEmbedder(), create_searcher(settings, database), NoticeGrouper(), prompts
+        embedder, create_searcher(settings, database), NoticeGrouper(), prompts
     )
     graph = build_graph(
         settings, retriever, create_chat_model(settings), prompts, create_checkpointer()
@@ -102,7 +122,6 @@ app = create_app()
 
 def main() -> int:
     """앱을 127.0.0.1:8000에서 실행한다."""
-    logging.basicConfig(level=logging.INFO)
     uvicorn.run(app, host="127.0.0.1", port=8000)
     return 0
 

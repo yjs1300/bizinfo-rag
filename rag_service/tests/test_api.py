@@ -159,6 +159,17 @@ def test_module_level_app_is_fastapi() -> None:
     assert isinstance(app, FastAPI)
 
 
+def test_logging_configured_on_import() -> None:
+    """모듈을 가져오기만 해도 `rag_service` 로거가 INFO이고 핸들러가 하나다(uvicorn 직접 실행 대비)."""
+    from rag_service.main import configure_logging
+
+    package_logger = logging.getLogger("rag_service")
+    assert package_logger.level == logging.INFO
+    assert len(package_logger.handlers) == 1
+    configure_logging()
+    assert len(package_logger.handlers) == 1
+
+
 def test_build_services_fails_when_db_down(monkeypatch: pytest.MonkeyPatch) -> None:
     """DB에 연결할 수 없으면 서비스 생성이 예외로 끝난다(앱이 시작되지 않는다)."""
     import pymysql
@@ -168,6 +179,32 @@ def test_build_services_fails_when_db_down(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("DB_PORT", "3999")
     with pytest.raises(pymysql.err.OperationalError):
         build_services()
+
+
+@pytest.mark.db
+def test_build_services_warms_up_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """서비스를 만들 때 임베딩 모델을 미리 한 번 부른다."""
+    from rag_service import main
+
+    embedded: list[str] = []
+
+    class FakeEmbedder:
+        """호출을 기록하는 가짜 임베더."""
+
+        def embed(self, text: str) -> list[float]:
+            """입력을 기록한다."""
+            embedded.append(text)
+            return [0.0]
+
+    monkeypatch.setattr(main, "QueryEmbedder", FakeEmbedder)
+    monkeypatch.setattr(main, "create_chat_model", lambda settings: object())
+    monkeypatch.setattr(main, "build_graph", lambda *args: object())
+
+    services = main.build_services()
+    try:
+        assert embedded == ["warmup"]
+    finally:
+        services.database.close()
 
 
 def test_lifespan_closes_database() -> None:

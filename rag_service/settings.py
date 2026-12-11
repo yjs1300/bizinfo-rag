@@ -5,7 +5,7 @@
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -33,12 +33,12 @@ class Settings:
     db_host: str
     db_port: int
     db_user: str
-    db_password: str
+    db_password: str = field(repr=False)
     db_name: str
     llm_provider: str
     qwen_model: str
     openai_model: str
-    openai_api_key: str | None
+    openai_api_key: str | None = field(repr=False)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":

@@ -32,5 +32,17 @@ def test_openai_requires_key() -> None:
         Settings.from_env({"LLM_PROVIDER": "openai"})
 
 
+def test_repr_hides_secrets() -> None:
+    """repr에 DB 비밀번호와 API 키가 나오지 않는다."""
+    settings = Settings.from_env(
+        {"DB_PASSWORD": "pw-secret-1", "LLM_PROVIDER": "openai", "OPENAI_API_KEY": "key-secret-2"}
+    )
+
+    text = repr(settings)
+
+    assert "pw-secret-1" not in text
+    assert "key-secret-2" not in text
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

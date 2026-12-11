@@ -1,0 +1,14 @@
+.venv
+.git
+.superpowers
+docs
+rag_exec_practice*
+data_pipeline/share
+data_pipeline/data
+*.zip
+*.pptx
+__pycache__
+*.pyc
+.pytest_cache
+.env
+.env.*

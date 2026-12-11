@@ -10,6 +10,7 @@
 |---|---|
 | `data_pipeline/` | 수집 → 이행 → 청킹 → 임베딩 (데이터 파트) |
 | `ui/` | Streamlit 화면 (UI 파트) |
+| `rag_service/` | RAG API 백엔드. 설계: `rag_service/docs/설계서.md` |
 | `design/` | 설계 개요, 요청서 |
 
 ## 환경 구성 (처음 한 번, 저장소 루트에서)
@@ -31,9 +32,33 @@
    docker exec project1-db sh -c 'mariadb -umanager -p"$MARIADB_PASSWORD" support_rag -e "SELECT COUNT(*) FROM chunk_embeddings"'
    ```
 
-6. Python 환경은 파트별 README를 따릅니다: `data_pipeline/README.md`, `ui/README.md`
+6. Python 환경: 아래 "Python 환경 (uv)"를 따릅니다.
 
 ※ 각 파트 README의 `docker compose up -d`는 저장소 루트에서 실행합니다.
+
+## Python 환경 (uv)
+
+저장소 전체의 Python 환경을 [uv](https://docs.astral.sh/uv/)로 한 번에 관리합니다. 패키지 목록은 루트 `pyproject.toml`, 정확한 버전은 `uv.lock`에 있습니다. 가상환경은 루트 `.venv` 하나입니다.
+
+1. uv 설치 (처음 한 번)
+   - Mac: `brew install uv`
+   - Windows: `winget install --id=astral-sh.uv -e`
+2. 저장소 루트에서 `uv sync --all-groups`
+   Python 3.11이 없으면 uv가 알아서 받습니다. 파트 하나만 필요하면 `uv sync --group ui`처럼 씁니다.
+3. 실행은 `uv run`을 붙입니다. 가상환경을 켜지 않아도 됩니다.
+
+   ```bash
+   uv run python data_pipeline/search_test.py "마을기업 지정 요건"
+   ```
+
+   ```bash
+   cd ui && uv run streamlit run app.py
+   ```
+
+   화면은 `ui` 폴더에서 실행해야 `ui/.streamlit/config.toml`의 색상 설정이 적용됩니다.
+
+- 패키지를 추가할 때는 `uv add --group rag 패키지이름`처럼 그룹을 지정하고, 바뀐 `pyproject.toml`과 `uv.lock`을 함께 커밋합니다.
+- 파트 폴더의 `requirements.txt`는 팀원 원본으로 그대로 둡니다. 버전을 바꿀 때는 `pyproject.toml`도 함께 맞춥니다.
 
 ## 작업 규칙
 

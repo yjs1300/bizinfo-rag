@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+rag_exec_*
+docs/
+*.pptx
+.DS_Store

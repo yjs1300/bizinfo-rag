@@ -4,11 +4,11 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
 
 from fastapi import APIRouter, HTTPException
 from langgraph.graph.state import CompiledStateGraph
 
+from rag_service.clock import today
 from rag_service.database import Database
 from rag_service.repository import NoticeRepository
 from rag_service.schemas import (
@@ -75,7 +75,7 @@ def create_router(get_services: Callable[[], Services]) -> APIRouter:
         """공고 상세와 근거 청크(앞뒤 포함) 본문을 돌려준다."""
         ids = [item.strip() for item in chunk_ids.split(",") if item.strip()]
         notice = get_services().repository.get_notice(
-            announcement_id, ids, date.today()
+            announcement_id, ids, today()
         )
         if notice is None:
             raise HTTPException(status_code=404, detail="공고를 찾을 수 없다")

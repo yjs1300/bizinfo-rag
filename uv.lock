@@ -136,6 +136,7 @@ rag = [
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
     { name = "transformers" },
+    { name = "tzdata" },
     { name = "uvicorn" },
 ]
 ui = [
@@ -176,6 +177,7 @@ rag = [
     { name = "torch", marker = "sys_platform != 'linux'", specifier = "==2.15.0" },
     { name = "torch", marker = "sys_platform == 'linux'", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu" },
     { name = "transformers", specifier = "==5.27.0" },
+    { name = "tzdata", specifier = ">=2026.6" },
     { name = "uvicorn" },
 ]
 ui = [

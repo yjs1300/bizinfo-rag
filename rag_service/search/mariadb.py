@@ -1,9 +1,8 @@
 """MariaDB 벡터 검색 구현."""
 
-from datetime import date
-
 from embedding import to_vector_text
 
+from rag_service.clock import today
 from rag_service.database import Database
 from rag_service.search.base import ChunkHit, ChunkSearcher
 from rag_service.settings import Settings
@@ -46,7 +45,7 @@ class MariaDBSearcher(ChunkSearcher):
             거리 오름차순의 `ChunkHit` 목록.
         """
         with self._database.connect() as connection, connection.cursor() as cursor:
-            cursor.execute(_SEARCH_SQL, (to_vector_text(vector), date.today(), limit))
+            cursor.execute(_SEARCH_SQL, (to_vector_text(vector), today(), limit))
             rows = cursor.fetchall()
         return [
             ChunkHit(

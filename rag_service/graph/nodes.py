@@ -8,6 +8,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 
+from rag_service.clock import today
 from rag_service.graph.state import AskState
 from rag_service.grouping import GroupingResult, NoticeGroup
 from rag_service.prompts import PromptBuilder
@@ -289,7 +290,7 @@ class AskNodes:
             evidence=state["evidence"],
             related=state["related"],
             searched=state["searched"],
-            today=date.today(),
+            today=today(),
             latency_ms=0,  # API 경로(작업 10)가 실제 시간으로 덮어쓴다.
         )
         return {"response": response.model_dump(), "last_question": state["question"]}

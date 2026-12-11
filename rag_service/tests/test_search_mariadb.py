@@ -1,10 +1,9 @@
 """MariaDBSearcher 테스트. 로컬 MariaDB와 임베딩 모델이 필요하다."""
 
-from datetime import date
-
 import pytest
 from embedding import embed_query
 
+from rag_service.clock import today as kst_today
 from rag_service.database import Database
 from rag_service.search.mariadb import MariaDBSearcher
 from rag_service.settings import Settings
@@ -44,7 +43,7 @@ def test_search_excludes_past_deadline() -> None:
     hits = searcher.search(embed_query("명일전통시장 청년점포"), 20)
 
     assert hits
-    today = date.today()
+    today = kst_today()
     assert all(hit.apply_end is None or hit.apply_end >= today for hit in hits)
 
 

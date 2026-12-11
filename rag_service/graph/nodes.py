@@ -16,6 +16,7 @@ from rag_service.schemas import AskResponse, Citation, NoticeCard
 
 NO_EVIDENCE = "NO_EVIDENCE"
 MAX_TOOL_CALLS = 2
+NO_ANSWER_TEXT = "보유한 공고에서 근거를 찾지 못했습니다. 공고에 없는 내용은 답변하지 않습니다."
 SOON_DAYS = 7
 _SNIPPET_LENGTH = 120
 _CITATION_PATTERN = re.compile(r"\[(\d+)\]")
@@ -86,7 +87,7 @@ def assemble_response(
     if not searched or answer_text.strip() == NO_EVIDENCE:
         return AskResponse(
             answer_type="no_answer",
-            answer="관련 근거를 찾지 못했습니다.",
+            answer=NO_ANSWER_TEXT,
             answer_lines=[],
             citations=[],
             notices=[],
@@ -227,8 +228,16 @@ class AskNodes:
         messages = [SystemMessage(self._prompts.system_prompt()), *state["messages"]]
         if state["tool_calls"] >= MAX_TOOL_CALLS:
             return {"messages": [self._chat_model.invoke(messages)]}
-        model = self._chat_model.bind_tools([self._tool])
-        return {"messages": [model.invoke(messages)]}
+        model = self._chat_model.bind_tools([self._tool], parallel_tool_calls=False)
+        result = model.invoke(messages)
+        # 한 응답에 툴 호출이 여러 개여도 남은 횟수까지만 실행한다.
+        remaining = MAX_TOOL_CALLS - state["tool_calls"]
+        if len(result.tool_calls) > remaining:
+            # 같은 id로 돌려줘 add_messages가 원본을 교체하게 한다.
+            result = result.model_copy(
+                update={"tool_calls": result.tool_calls[:remaining]}
+            )
+        return {"messages": [result]}
 
     def route_after_agent(self, state: AskState) -> str:
         """(OpenAI) 툴 호출이 있고 상한 미만이면 `tools`, 아니면 `assemble`."""

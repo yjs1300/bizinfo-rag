@@ -7,10 +7,11 @@ from typing import Any
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatResult
+from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.checkpoint.memory import MemorySaver
 
 from rag_service.graph.builder import build_graph
+from rag_service.graph.nodes import NO_ANSWER_TEXT
 from rag_service.grouping import NoticeGrouper
 from rag_service.prompts import PromptBuilder
 from rag_service.retrieval import Retrieval
@@ -42,6 +43,28 @@ class FakeChat(GenericFakeChatModel):
         """받은 메시지를 기록하고 다음 응답을 돌려준다."""
         self.calls.append(list(messages))
         return super()._generate(messages, *args, **kwargs)
+
+
+class StubbornChat(FakeChat):
+    """툴이 묶였을 때는 항상 툴 호출을, 묶이지 않았을 때는 답을 돌려주는 가짜 모델."""
+
+    bound: bool = False
+    counter: list[int] = []
+    bound_flags: list[bool] = []
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> "StubbornChat":
+        """툴이 묶인 복사본을 돌려준다(기록 목록은 공유)."""
+        return self.model_copy(update={"bound": True})
+
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        """묶였으면 새 툴 호출, 아니면 답을 만들고 묶임 여부를 기록한다."""
+        self.bound_flags.append(self.bound)
+        if self.bound:
+            self.counter.append(1)
+            message = tool_call(f"s{len(self.counter)}")
+        else:
+            message = AIMessage(ANSWER)
+        return ChatResult(generations=[ChatGeneration(message=message)])
 
 
 class FakeRetriever:
@@ -92,7 +115,7 @@ def make_graph(provider: str, model: FakeChat, retriever: FakeRetriever) -> Any:
 
 def ask(graph: Any, question: str, session: str = "s1") -> AskResponse:
     """질문 한 건을 보내고 응답을 모델로 되살린다."""
-    config = {"configurable": {"thread_id": session}}
+    config = {"configurable": {"thread_id": session}, "recursion_limit": 12}
     result = graph.invoke({"question": question}, config=config)
     return AskResponse.model_validate(result["response"])
 
@@ -124,18 +147,36 @@ def test_openai_no_tool_is_no_answer() -> None:
     graph = make_graph("openai", make_model(AIMessage(ANSWER)), FakeRetriever())
     response = ask(graph, "안녕")
     assert response.answer_type == "no_answer"
+    assert response.answer == NO_ANSWER_TEXT
     assert response.citations == []
 
 
 def test_openai_tool_cap() -> None:
-    """툴을 계속 요구해도 검색은 2번만 실행되고 응답이 나온다."""
+    """모델이 툴을 계속 요구해도 검색은 2번만, 상한 뒤 호출은 툴 없이 이뤄진다."""
     retriever = FakeRetriever()
-    model = make_model(tool_call("t1"), tool_call("t2"), AIMessage(ANSWER))
+    model = StubbornChat(messages=iter([]), calls=[], counter=[], bound_flags=[])
+    response = ask(make_graph("openai", model, retriever), "소상공인 지원은?")
+    assert len(retriever.queries) == 2
+    assert model.bound_flags == [True, True, False]
+    assert response.answer_type == "rag"
+    assert response.answer_lines == ["A 사업: 대상은 소상공인입니다. [1]"]
+    assert len(response.citations) == 1
+
+
+def test_openai_parallel_tool_calls_capped() -> None:
+    """한 응답에 툴 호출이 3개여도 검색은 최대 2번 실행된다."""
+    retriever = FakeRetriever()
+    three = AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "search_notices", "args": {"query": "q"}, "id": f"p{i}"}
+            for i in range(3)
+        ],
+    )
+    model = make_model(three, AIMessage(ANSWER))
     response = ask(make_graph("openai", model, retriever), "소상공인 지원은?")
     assert len(retriever.queries) == 2
     assert response.answer_type == "rag"
-    assert len(response.citations) == 1
-    assert len(response.notices) == 1
 
 
 def test_follow_up_query() -> None:

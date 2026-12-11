@@ -4,7 +4,12 @@ from datetime import date, timedelta
 
 import pytest
 
-from rag_service.graph.nodes import assemble_response, notice_status, split_answer
+from rag_service.graph.nodes import (
+    NO_ANSWER_TEXT,
+    assemble_response,
+    notice_status,
+    split_answer,
+)
 from rag_service.grouping import NoticeGroup
 from rag_service.search.base import ChunkHit
 
@@ -73,8 +78,16 @@ def test_no_evidence_marker() -> None:
     groups = [make_group(1)]
     response = assemble_response(" NO_EVIDENCE\n", groups, groups, True, TODAY, 0)
     assert response.answer_type == "no_answer"
+    assert response.answer == NO_ANSWER_TEXT
     assert response.citations == []
     assert response.notices == []
+
+
+def test_no_answer_text_wording() -> None:
+    """근거 없음 문구는 설계서 문구와 정확히 같다."""
+    assert NO_ANSWER_TEXT == (
+        "보유한 공고에서 근거를 찾지 못했습니다. 공고에 없는 내용은 답변하지 않습니다."
+    )
 
 
 def test_not_searched() -> None:
@@ -82,6 +95,7 @@ def test_not_searched() -> None:
     groups = [make_group(1)]
     response = assemble_response("답 [1]", groups, groups, False, TODAY, 0)
     assert response.answer_type == "no_answer"
+    assert response.answer == NO_ANSWER_TEXT
     assert response.citations == []
     assert response.notices == []
 

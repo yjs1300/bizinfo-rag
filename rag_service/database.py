@@ -25,7 +25,7 @@ class Database:
         """
         self._settings = settings
         self._local = threading.local()
-        self._opened: list[pymysql.Connection] = []
+        self._opened: list[tuple[threading.Thread, pymysql.Connection]] = []
         self._lock = threading.Lock()
 
     @contextmanager
@@ -51,7 +51,7 @@ class Database:
         """이 Database가 연 모든 스레드의 연결을 닫는다."""
         with self._lock:
             opened, self._opened = self._opened, []
-        for connection in opened:
+        for _, connection in opened:
             connection.close()
 
     @staticmethod
@@ -79,6 +79,20 @@ class Database:
             autocommit=True,
         )
         with self._lock:
-            self._opened = [c for c in self._opened if c.open]
-            self._opened.append(connection)
+            self._release_dead_threads()
+            self._opened.append((threading.current_thread(), connection))
         return connection
+
+    def _release_dead_threads(self) -> None:
+        """끝난 스레드가 연 연결을 닫고 목록에서 뺀다. 잠금을 잡은 채 호출한다.
+
+        단명 스레드(예: 그래프 툴 실행 스레드)의 연결이 `close()`까지 쌓이지 않게,
+        새 연결을 열 때마다 정리한다. 살아 있는 스레드는 연결 하나를 계속 쓴다.
+        """
+        alive: list[tuple[threading.Thread, pymysql.Connection]] = []
+        for thread, connection in self._opened:
+            if thread.is_alive() and connection.open:
+                alive.append((thread, connection))
+            else:
+                connection.close()
+        self._opened = alive

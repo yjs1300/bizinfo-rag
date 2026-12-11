@@ -68,5 +68,29 @@ def test_close_closes_all_and_reconnects() -> None:
     database.close()
 
 
+def _threads_connected(database: Database) -> int:
+    """서버가 보는 현재 연결 수(`Threads_connected`)를 읽는다."""
+    with database.connect() as connection, connection.cursor() as cursor:
+        cursor.execute("SHOW STATUS LIKE 'Threads_connected'")
+        return int(cursor.fetchone()["Value"])
+
+
+@pytest.mark.db
+def test_short_lived_threads_do_not_leak_connections() -> None:
+    """단명 스레드가 연 연결은 쌓이지 않고 다음에 연결을 열 때 정리된다."""
+    database = Database(Settings.from_env())
+    watcher = Database(Settings.from_env())
+    try:
+        before = _threads_connected(watcher)
+        for _ in range(30):
+            _connection_in_thread(database)
+        after = _threads_connected(watcher)
+        print(f"Threads_connected before={before} after={after}")
+        assert after - before <= 2
+    finally:
+        database.close()
+        watcher.close()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

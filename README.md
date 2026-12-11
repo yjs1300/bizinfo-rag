@@ -34,3 +34,18 @@
 6. Python 환경은 파트별 README를 따릅니다: `data_pipeline/README.md`, `ui/README.md`
 
 ※ 각 파트 README의 `docker compose up -d`는 저장소 루트에서 실행합니다.
+
+## 작업 규칙
+
+GitHub 무료 플랜이라 main 보호 기능을 쓸 수 없어서, 아래 규칙을 약속으로 지킵니다.
+
+1. main에 직접 push하지 않는다.
+2. 작업은 브랜치를 만들어서 한다.
+   - 이름: `파트/내용` 예) `data/qdrant-load`, `rag/ask-api`, `ui/lineage`, `docs/design`
+3. 작업이 끝나면 PR(Pull Request)을 연다.
+   - 본문에 무엇을 바꿨는지, 어떻게 확인했는지 적는다.
+4. 다른 팀원 1명이 확인하고 승인한 뒤 머지한다. 자기 PR은 자기가 머지하지 않는다.
+5. 머지는 "Squash and merge"로 한다.
+6. 커밋 메시지는 `종류: 내용`으로 쓴다.
+   - 종류: `feat` 기능, `fix` 수정, `docs` 문서, `chore` 설정·환경
+7. `.env`, 덤프(`*.sql.gz`), 수집 원본(`data_pipeline/data/`)은 올리지 않는다.

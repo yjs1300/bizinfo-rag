@@ -48,3 +48,12 @@ dev = [
 
 [tool.pytest.ini_options]
 markers = ["db: 로컬 MariaDB가 필요한 테스트"]
+
+# Linux(Docker)는 CPU 전용 torch를 쓴다 (CUDA 휠 제외). macOS는 PyPI 기본 torch (mps 사용)
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

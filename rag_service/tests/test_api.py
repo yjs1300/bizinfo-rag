@@ -150,5 +150,25 @@ def test_docs_open() -> None:
     assert "AskResponse" in spec["components"]["schemas"]
 
 
+def test_module_level_app_is_fastapi() -> None:
+    """`uvicorn rag_service.main:app`용 모듈 수준 app이 FastAPI 인스턴스다."""
+    from fastapi import FastAPI
+
+    from rag_service.main import app
+
+    assert isinstance(app, FastAPI)
+
+
+def test_build_services_fails_when_db_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DB에 연결할 수 없으면 서비스 생성이 예외로 끝난다(앱이 시작되지 않는다)."""
+    import pymysql
+
+    from rag_service.main import build_services
+
+    monkeypatch.setenv("DB_PORT", "3999")
+    with pytest.raises(pymysql.err.OperationalError):
+        build_services()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

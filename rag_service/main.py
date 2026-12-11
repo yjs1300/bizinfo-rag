@@ -23,6 +23,20 @@ from rag_service.settings import Settings
 _logger = logging.getLogger("rag_service")
 
 
+def _check_database(database: Database) -> None:
+    """DB에 `SELECT 1`을 한 번 실행해 연결을 확인한다.
+
+    Args:
+        database: 확인할 DB.
+
+    Raises:
+        pymysql.MySQLError: 연결하거나 질의하지 못하면 그대로 올린다.
+    """
+    with database.connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+
+
 def build_services() -> Services:
     """설정을 읽어 DB·임베더·검색기·LLM·그래프를 한 번 만든다.
 
@@ -34,6 +48,7 @@ def build_services() -> Services:
     """
     settings = Settings.from_env()
     database = Database(settings)
+    _check_database(database)
     prompts = PromptBuilder()
     retriever = NoticeRetriever(
         QueryEmbedder(), create_searcher(settings, database), NoticeGrouper(), prompts
@@ -77,10 +92,13 @@ def create_app(services: Services | None = None) -> FastAPI:
     return app
 
 
+app = create_app()
+
+
 def main() -> int:
     """앱을 127.0.0.1:8000에서 실행한다."""
     logging.basicConfig(level=logging.INFO)
-    uvicorn.run(create_app(), host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=8000)
     return 0
 
 

@@ -11,7 +11,7 @@
 | `data_pipeline/` | 수집 → 이행 → 청킹 → 임베딩 (데이터 파트) |
 | `ui/` | Streamlit 화면 (UI 파트) |
 | `rag_service/` | RAG API 백엔드. 설계: `rag_service/docs/설계서.md` |
-| `design/` | 설계 개요, 요청서 |
+| `design/` | 설계 개요 |
 
 ## 환경 구성 (처음 한 번, 저장소 루트에서)
 
@@ -60,9 +60,42 @@
 - 패키지를 추가할 때는 `uv add --group rag 패키지이름`처럼 그룹을 지정하고, 바뀐 `pyproject.toml`과 `uv.lock`을 함께 커밋합니다.
 - 파트 폴더의 `requirements.txt`는 팀원 원본으로 그대로 둡니다. 버전을 바꿀 때는 `pyproject.toml`도 함께 맞춥니다.
 
+## 실행 (저장소 루트에서)
+
+### Docker로 한 번에
+
+```bash
+docker compose up -d
+```
+
+- DB(3380), RAG API(8000), 화면(8501)이 함께 뜹니다.
+- CPU로 실행되어 질문 1건에 약 3분 반이 걸립니다.
+- 코드를 고친 뒤에는 `docker compose up -d --build rag_service`로 다시 빌드합니다.
+
+### 로컬 실행 (Mac GPU, 데모 권장)
+
+```bash
+docker compose up -d mariadb
+```
+
+```bash
+PYTHONPATH=data_pipeline uv run uvicorn rag_service.main:app --port 8000
+```
+
+- Docker의 rag 컨테이너가 8000 포트를 쓰고 있으면 먼저 `docker compose stop rag_service`를 실행합니다.
+- 서버가 시작될 때 DB와 임베딩 모델을 확인합니다. 둘 중 하나라도 안 되면 서버가 뜨지 않습니다.
+- LLM은 `.env`의 `LLM_PROVIDER`로 고릅니다. 기본은 `qwen`이고, `openai`는 개발용이며 `OPENAI_API_KEY`가 필요합니다.
+
+### API 문서
+
+- http://localhost:8000/docs (Swagger UI, 직접 호출 가능)
+- http://localhost:8000/redoc
+
 ## 작업 규칙
 
-GitHub 무료 플랜이라 main 보호 기능을 쓸 수 없어서, 아래 규칙을 약속으로 지킵니다.
+main은 GitHub 규칙(`protect-main`)으로 보호합니다. PR 없이 main에 머지할 수 없고 강제 push도 막힙니다. 승인 인원은 강제하지 않으므로 4번은 약속으로 지킵니다.
+
+저장소가 private일 경우에는 무료 플랜이라 main 보호 기능이 적용되지 않습니다. 그때는 아래 규칙 전체를 약속으로 지킵니다.
 
 1. main에 직접 push하지 않는다.
 2. 작업은 브랜치를 만들어서 한다.

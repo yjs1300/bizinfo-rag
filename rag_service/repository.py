@@ -7,18 +7,21 @@ from pymysql.cursors import DictCursor
 from rag_service.database import Database
 from rag_service.graph.nodes import notice_status
 from rag_service.schemas import BodyChunk, LineageResponse, LineageRows, NoticeDetail
+from rag_service.search.qdrant import QdrantSearcher
 
 
 class NoticeRepository:
-    """MariaDB에서 공고 상세와 청크 계보를 읽는 객체."""
+    """공고 상세는 MariaDB에서, 계보는 Qdrant와 MariaDB에서 읽는 객체."""
 
-    def __init__(self, database: Database) -> None:
+    def __init__(self, database: Database, searcher: QdrantSearcher) -> None:
         """NoticeRepository를 만든다.
 
         Args:
             database: DB 연결 객체.
+            searcher: 계보에서 Qdrant 포인트를 찾을 검색기.
         """
         self._database = database
+        self._searcher = searcher
 
     def get_notice(
         self, announcement_id: str, chunk_ids: list[str], today: date
@@ -67,14 +70,14 @@ class NoticeRepository:
         )
 
     def get_lineage(self, chunk_id: str) -> LineageResponse | None:
-        """청크에서 문서, 공고까지 RDB 원본 행을 읽는다.
+        """청크의 Qdrant 포인트와 문서, 공고까지의 RDB 원본 행을 읽는다.
 
         Args:
             chunk_id: 청크 ID.
 
         Returns:
             계보. 청크가 없으면 `None`. 사업개요 청크는 `documents`가 `None`이고
-            `qdrant`는 항상 `None`이다.
+            Qdrant에 적재되지 않은 청크는 `qdrant`가 `None`이다.
         """
         with self._database.connect() as connection, connection.cursor() as cursor:
             cursor.execute(
@@ -108,7 +111,7 @@ class NoticeRepository:
                 "announcement_id": notice["announcement_id"],
                 "title": notice["title"],
             },
-            qdrant=None,
+            qdrant=self._searcher.find_point(chunk_id),
             rdb=LineageRows(
                 document_chunks=chunk, documents=document, announcements=notice_row
             ),

@@ -41,6 +41,7 @@ rag = [
     "langchain-openai>=1.8.8",
     "langchain-huggingface>=1.3.0",
     "tzdata>=2026.6",
+    "qdrant-client>=1.20.1",
 ]
 dev = [
     "httpx>=0.29.0",
@@ -48,7 +49,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-markers = ["db: 로컬 MariaDB가 필요한 테스트"]
+markers = ["db: 로컬 MariaDB와 적재된 Qdrant가 필요한 테스트"]
 
 # Linux(Docker)는 CPU 전용 torch를 쓴다 (CUDA 휠 제외). macOS는 PyPI 기본 torch (mps 사용)
 [tool.uv.sources]

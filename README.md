@@ -25,8 +25,9 @@
 1. `cp .env.example .env` 후 `DB_ROOT_PASSWORD`, `DB_PASSWORD`에 값 적기
 2. `ln -s ../.env data_pipeline/.env`
    데이터 스크립트는 자기 폴더의 `.env`만 읽기 때문입니다.
-3. `docker compose up -d`
-   MariaDB 11.8, 컨테이너 `project1-db`, 포트 `127.0.0.1:3380`
+3. `docker compose up -d mariadb qdrant`
+   - MariaDB 11.8(원본 DB): 컨테이너 `project1-db`, 포트 `127.0.0.1:3380`
+   - Qdrant 1.20(검색 저장소): 컨테이너 `project1-qdrant`, 포트 `127.0.0.1:6333`
 4. 덤프 복원: 데이터 담당에게 받은 덤프를 `data_pipeline/share/`에 두고
 
    ```bash
@@ -40,6 +41,13 @@
    ```
 
 6. Python 환경: 아래 "Python 환경 (uv)"를 따릅니다.
+7. Qdrant 적재: 결과에 `적재 10820건`이 나오면 정상
+
+   ```bash
+   PYTHONPATH=data_pipeline uv run python -m rag_service.index_qdrant
+   ```
+
+   RDB의 공고나 임베딩이 바뀌면 다시 실행합니다. 여러 번 실행해도 됩니다.
 
 ※ 각 파트 README의 `docker compose up -d`는 저장소 루트에서 실행합니다.
 
@@ -75,15 +83,15 @@
 docker compose up -d
 ```
 
-- DB(3380), RAG API(8000), 화면(8501)이 함께 뜹니다.
-- CPU로 실행되어 질문 1건에 약 3분 반이 걸립니다.
+- DB(3380), Qdrant(6333), RAG API(8000), 화면(8501)이 함께 뜹니다.
+- CPU로 실행되어 질문 1건에 3분 반~6분쯤 걸립니다.
 - 화면은 실제 RAG API에 연결됩니다.
 - 코드를 고친 뒤에는 `docker compose up -d --build rag_service ui`로 다시 빌드합니다.
 
 ### 로컬 실행 (Mac GPU, 데모 권장)
 
 ```bash
-docker compose up -d mariadb
+docker compose up -d mariadb qdrant
 ```
 
 ```bash
@@ -97,7 +105,7 @@ cd ui && USE_MOCK=false uv run streamlit run app.py
 ```
 
 - Docker의 rag 컨테이너가 8000 포트를 쓰고 있으면 먼저 `docker compose stop rag_service ui`를 실행합니다.
-- 서버가 시작될 때 DB와 임베딩 모델을 확인합니다. 둘 중 하나라도 안 되면 서버가 뜨지 않습니다.
+- 서버가 시작될 때 DB, Qdrant, 임베딩 모델을 확인합니다. 하나라도 안 되거나 Qdrant가 비어 있으면 서버가 뜨지 않습니다.
 - LLM은 `.env`의 `LLM_PROVIDER`로 고릅니다. 기본은 `qwen`이고, `openai`는 개발용이며 `OPENAI_API_KEY`가 필요합니다.
 
 ### API 문서

@@ -17,6 +17,7 @@ from rag_service.schemas import (
     LineageResponse,
     NoticeDetail,
 )
+from rag_service.search.qdrant import QdrantSearcher
 
 _logger = logging.getLogger("rag_service.ask")
 
@@ -30,12 +31,14 @@ class Services:
         repository: 공고 상세·계보 조회 객체.
         llm_provider: 로그에 남길 LLM 공급자 이름.
         database: 종료할 때 닫을 DB. 없으면 닫을 것이 없다.
+        searcher: 종료할 때 닫을 검색기. 없으면 닫을 것이 없다.
     """
 
     graph: CompiledStateGraph
     repository: NoticeRepository
     llm_provider: str = "unknown"
     database: Database | None = None
+    searcher: QdrantSearcher | None = None
 
 
 def create_router(get_services: Callable[[], Services]) -> APIRouter:
@@ -83,7 +86,7 @@ def create_router(get_services: Callable[[], Services]) -> APIRouter:
 
     @router.get("/lineage/{chunk_id}", response_model=LineageResponse)
     def get_lineage(chunk_id: str) -> LineageResponse:
-        """청크에서 RDB 원본 행까지의 계보를 돌려준다."""
+        """청크의 Qdrant 포인트와 RDB 원본 행까지의 계보를 돌려준다."""
         lineage = get_services().repository.get_lineage(chunk_id)
         if lineage is None:
             raise HTTPException(status_code=404, detail="청크를 찾을 수 없다")

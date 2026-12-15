@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
+from qdrant_client import QdrantClient
 
 from rag_service.database import Database
 from rag_service.embedder import QueryEmbedder
@@ -16,7 +17,7 @@ from rag_service.prompts import PromptBuilder
 from rag_service.repository import NoticeRepository
 from rag_service.retrieval import NoticeRetriever
 from rag_service.routes import Services, create_router
-from rag_service.search.mariadb import create_searcher
+from rag_service.search.qdrant import QdrantSearcher
 from rag_service.settings import Settings
 
 _logger = logging.getLogger("rag_service")
@@ -60,26 +61,27 @@ def build_services() -> Services:
         라우트가 쓸 협력 객체 묶음.
 
     Raises:
-        Exception: 설정·DB·모델 준비에 실패하면 그대로 올린다(앱이 시작되지 않는다).
+        Exception: 설정·DB·Qdrant·모델 준비에 실패하면 그대로 올린다(앱이 시작되지 않는다).
     """
     settings = Settings.from_env()
     database = Database(settings)
     _check_database(database)
+    searcher = QdrantSearcher(QdrantClient(url=settings.qdrant_url))
+    searcher.check_ready()
     prompts = PromptBuilder()
     embedder = QueryEmbedder()
     # 첫 요청이 모델 로드를 떠안지 않도록, 모델 로드 실패가 시작 실패로 드러나도록 미리 한 번 부른다.
     embedder.embed("warmup")
-    retriever = NoticeRetriever(
-        embedder, create_searcher(settings, database), NoticeGrouper(), prompts
-    )
+    retriever = NoticeRetriever(embedder, searcher, NoticeGrouper(), prompts)
     graph = build_graph(
         settings, retriever, create_chat_model(settings), prompts, create_checkpointer()
     )
     return Services(
         graph=graph,
-        repository=NoticeRepository(database),
+        repository=NoticeRepository(database, searcher),
         llm_provider=settings.llm_provider,
         database=database,
+        searcher=searcher,
     )
 
 
@@ -96,7 +98,7 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        """시작할 때 협력 객체를 만들고, 끝날 때 DB 연결을 닫는다. 실패하면 시작되지 않는다."""
+        """시작할 때 협력 객체를 만들고, 끝날 때 DB와 Qdrant 연결을 닫는다. 실패하면 시작되지 않는다."""
         if services is None:
             try:
                 app.state.services = build_services()
@@ -106,9 +108,9 @@ def create_app(services: Services | None = None) -> FastAPI:
         try:
             yield
         finally:
-            database = app.state.services.database
-            if database is not None:
-                database.close()
+            for resource in (app.state.services.database, app.state.services.searcher):
+                if resource is not None:
+                    resource.close()
 
     app = FastAPI(title="rag_service", lifespan=lifespan)
     if services is not None:

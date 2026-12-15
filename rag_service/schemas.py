@@ -55,8 +55,9 @@ class NoticeCard(BaseModel):
     title: str
     agency: str | None
     category: str | None
-    status: Literal["open", "soon"]
+    status: Literal["upcoming", "open", "soon"]
     d_day: str | None
+    apply_start: str | None
     apply_end: str | None
     cited_n: int | None
 
@@ -91,7 +92,7 @@ class NoticeDetail(BaseModel):
     agency: str | None
     apply_start: str | None
     apply_end: str | None
-    status: Literal["open", "soon"]
+    status: Literal["upcoming", "open", "soon"]
     target_text: str | None
     regions: list[str]
     category: str | None

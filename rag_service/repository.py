@@ -54,7 +54,7 @@ class NoticeRepository:
             regions = [row["region"] for row in cursor.fetchall()]
             body = self._read_body(cursor, announcement_id, chunk_ids)
 
-        status, _ = notice_status(notice["apply_end"], today)
+        status, _ = notice_status(notice["apply_start"], notice["apply_end"], today)
         return NoticeDetail(
             announcement_id=notice["announcement_id"],
             title=notice["title"],

@@ -15,6 +15,7 @@ class ChunkHit:
         title: 공고명.
         organization: 기관.
         category: 분야.
+        apply_start: 신청 시작일. 없으면 `None`.
         apply_end: 신청 마감일. 없으면 `None`.
         source_url: 원문 URL.
         section_title: 섹션 제목.
@@ -28,6 +29,7 @@ class ChunkHit:
     title: str
     organization: str | None
     category: str | None
+    apply_start: date | None
     apply_end: date | None
     source_url: str | None
     section_title: str | None

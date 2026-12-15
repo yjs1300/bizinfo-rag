@@ -26,8 +26,8 @@ WHERE e.chunk_id IS NULL OR e.embedded_hash <> c.content_hash OR e.model <> %s
 """
 
 _CHUNK_SQL = """
-SELECT c.chunk_id, c.document_id, c.announcement_id, a.is_active, a.apply_end,
-       a.title, a.organization, a.category, a.source_url,
+SELECT c.chunk_id, c.document_id, c.announcement_id, a.is_active,
+       a.apply_start, a.apply_end, a.title, a.organization, a.category, a.source_url,
        c.section_title, c.page_no, c.content, e.embedding
 FROM document_chunks c
 JOIN chunk_embeddings e ON e.chunk_id = c.chunk_id
@@ -157,8 +157,8 @@ def to_point(row: dict) -> models.PointStruct:
     """
     payload = {key: value for key, value in row.items() if key != "embedding"}
     payload["is_active"] = bool(row["is_active"])
-    apply_end = row["apply_end"]
-    payload["apply_end"] = apply_end.isoformat() if apply_end else None
+    for field in ("apply_start", "apply_end"):
+        payload[field] = row[field].isoformat() if row[field] else None
     return models.PointStruct(
         id=make_point_id(row["chunk_id"]),
         vector=np.frombuffer(row["embedding"], dtype="<f4").tolist(),

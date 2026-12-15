@@ -16,7 +16,9 @@ from rag_service.search.base import ChunkHit
 TODAY = date(2026, 12, 12)
 
 
-def make_group(n: int | None, apply_end: date | None = None) -> NoticeGroup:
+def make_group(
+    n: int | None, apply_end: date | None = None, apply_start: date | None = None
+) -> NoticeGroup:
     """번호 n의 공고 묶음(청크 2개)을 만든다."""
     hits = [
         ChunkHit(
@@ -25,6 +27,7 @@ def make_group(n: int | None, apply_end: date | None = None) -> NoticeGroup:
             title=f"공고 {n}",
             organization="기관",
             category="분야",
+            apply_start=apply_start,
             apply_end=apply_end,
             source_url=None,
             section_title=f"섹션{i}",
@@ -41,6 +44,7 @@ def make_group(n: int | None, apply_end: date | None = None) -> NoticeGroup:
         organization="기관",
         category="분야",
         source_url=None,
+        apply_start=apply_start,
         apply_end=apply_end,
         hits=hits,
         best_distance=0.1,
@@ -79,14 +83,28 @@ def test_split_answer_broken_format() -> None:
 
 def test_status_soon_and_open() -> None:
     """남은 날 7 이하는 soon, 초과는 open, 당일은 D-0."""
-    assert notice_status(TODAY + timedelta(days=3), TODAY) == ("soon", "D-3")
-    assert notice_status(TODAY + timedelta(days=10), TODAY) == ("open", "D-10")
-    assert notice_status(TODAY, TODAY) == ("soon", "D-0")
+    assert notice_status(None, TODAY + timedelta(days=3), TODAY) == ("soon", "D-3")
+    assert notice_status(None, TODAY + timedelta(days=10), TODAY) == ("open", "D-10")
+    assert notice_status(None, TODAY, TODAY) == ("soon", "D-0")
 
 
 def test_status_no_deadline() -> None:
     """마감일이 없으면 open, d_day는 None."""
-    assert notice_status(None, TODAY) == ("open", None)
+    assert notice_status(None, None, TODAY) == ("open", None)
+
+
+def test_status_upcoming_before_start() -> None:
+    """시작일이 오늘보다 뒤면 마감 7일 이내여도 upcoming이고 d_day는 None."""
+    tomorrow = TODAY + timedelta(days=1)
+    assert notice_status(tomorrow, TODAY + timedelta(days=30), TODAY) == ("upcoming", None)
+    assert notice_status(tomorrow, TODAY + timedelta(days=3), TODAY) == ("upcoming", None)
+    assert notice_status(tomorrow, None, TODAY) == ("upcoming", None)
+
+
+def test_status_opens_on_start_day() -> None:
+    """시작 당일부터는 마감일로 상태를 정한다."""
+    assert notice_status(TODAY, TODAY + timedelta(days=10), TODAY) == ("open", "D-10")
+    assert notice_status(TODAY, TODAY + timedelta(days=3), TODAY) == ("soon", "D-3")
 
 
 def test_no_evidence_marker() -> None:
@@ -160,6 +178,16 @@ def test_notice_card_status_and_dates() -> None:
     card = response.notices[0]
     assert (card.status, card.d_day) == ("soon", "D-2")
     assert card.apply_end == (TODAY + timedelta(days=2)).isoformat()
+
+
+def test_notice_card_upcoming() -> None:
+    """접수 전 공고 카드는 upcoming이고 시작일(ISO)이 채워진다."""
+    start, end = TODAY + timedelta(days=2), TODAY + timedelta(days=5)
+    group = make_group(1, end, start)
+    response = assemble_response("답 [1]", [group], [group], True, TODAY, 0)
+    card = response.notices[0]
+    assert (card.status, card.d_day) == ("upcoming", None)
+    assert (card.apply_start, card.apply_end) == (start.isoformat(), end.isoformat())
 
 
 if __name__ == "__main__":

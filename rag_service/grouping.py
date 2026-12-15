@@ -17,6 +17,7 @@ class NoticeGroup:
         organization: 기관.
         category: 분야.
         source_url: 원문 URL.
+        apply_start: 신청 시작일.
         apply_end: 신청 마감일.
         hits: 이 공고의 청크(거리 오름차순).
         best_distance: 청크 중 가장 가까운 거리.
@@ -28,6 +29,7 @@ class NoticeGroup:
     organization: str | None
     category: str | None
     source_url: str | None
+    apply_start: date | None
     apply_end: date | None
     hits: list[ChunkHit]
     best_distance: float
@@ -107,6 +109,7 @@ class NoticeGrouper:
             organization=first.organization,
             category=first.category,
             source_url=first.source_url,
+            apply_start=first.apply_start,
             apply_end=first.apply_end,
             hits=list(hits),
             best_distance=first.distance,

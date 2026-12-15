@@ -29,6 +29,7 @@ _EXAMPLE_RESPONSE = {
             "category": "금융",
             "status": "open",
             "d_day": "D-12",
+            "apply_start": "2026-12-01",
             "apply_end": "2026-12-31",
             "cited_n": 1,
         }

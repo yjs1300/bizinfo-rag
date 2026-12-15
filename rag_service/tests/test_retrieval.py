@@ -39,6 +39,7 @@ def test_retrieve_with_fakes() -> None:
         title="공고 A",
         organization=None,
         category=None,
+        apply_start=None,
         apply_end=None,
         source_url=None,
         section_title="개요",

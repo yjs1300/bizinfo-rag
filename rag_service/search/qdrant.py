@@ -117,17 +117,22 @@ def _open_notice_filter(current: date) -> models.Filter:
 def _to_hit(point: models.ScoredPoint) -> ChunkHit:
     """검색된 포인트를 `ChunkHit`로 바꾼다. 코사인 유사도는 거리(1 - 유사도)로 바꾼다."""
     payload = point.payload
-    apply_end = payload["apply_end"]
     return ChunkHit(
         chunk_id=payload["chunk_id"],
         announcement_id=payload["announcement_id"],
         title=payload["title"],
         organization=payload["organization"],
         category=payload["category"],
-        apply_end=date.fromisoformat(apply_end) if apply_end else None,
+        apply_start=_to_date(payload["apply_start"]),
+        apply_end=_to_date(payload["apply_end"]),
         source_url=payload["source_url"],
         section_title=payload["section_title"],
         page_no=payload["page_no"],
         content=payload["content"],
         distance=1.0 - point.score,
     )
+
+
+def _to_date(value: str | None) -> date | None:
+    """payload의 ISO 날짜 글을 날짜로 바꾼다. 없으면 `None`."""
+    return date.fromisoformat(value) if value else None

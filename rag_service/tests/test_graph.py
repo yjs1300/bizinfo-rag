@@ -81,6 +81,7 @@ class FakeRetriever:
                 title="A 사업",
                 organization="기관",
                 category="분야",
+                apply_start=None,
                 apply_end=date(2099, 1, 1),
                 source_url=None,
                 section_title="지원대상",

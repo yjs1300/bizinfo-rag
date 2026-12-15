@@ -161,10 +161,13 @@ def render_notice_list():
     for n in notices:
         with st.container(border=True):
             cite = f" <span class='cite'>출처 {n['cited_n']}</span>" if n.get("cited_n") else ""
+            # 접수 전 공고는 언제부터 신청할 수 있는지 알 수 있게 기간을 함께 보여 줍니다.
+            period = (f"신청 {ui.esc(n['apply_start'])} ~ {ui.esc(n['apply_end'])}" if n["status"] == "upcoming"
+                      else f"마감 {ui.esc(n['apply_end'])}")
             st.markdown(
                 f"{ui.status_badge(n['status'])} <span class='meta'>{n['d_day'] or ''}</span>{cite}"
                 f"<div class='title'>{ui.esc(n['title'])}</div>"
-                f"<div class='meta'>{ui.esc(n['agency'])} · {ui.esc(n['category'])} · 마감 {ui.esc(n['apply_end'])}</div>",
+                f"<div class='meta'>{ui.esc(n['agency'])} · {ui.esc(n['category'])} · {period}</div>",
                 unsafe_allow_html=True)
             st.button("상세 보기", key=f"detail_{n['announcement_id']}",
                       on_click=open_detail, args=(n["announcement_id"], item["resp"].get("citations", [])))

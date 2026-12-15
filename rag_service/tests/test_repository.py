@@ -1,6 +1,6 @@
 """NoticeRepository 테스트. 로컬 MariaDB와 적재된 Qdrant가 필요하다."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from qdrant_client import QdrantClient
@@ -74,6 +74,26 @@ def test_notice_summary_chunk(database: Database, repository: NoticeRepository) 
     assert notice is not None
     assert [chunk.chunk_id for chunk in notice.body] == [row["chunk_id"]]
     assert notice.body[0].is_evidence is True
+
+
+@pytest.mark.db
+def test_notice_upcoming_before_start(
+    database: Database, repository: NoticeRepository
+) -> None:
+    """시작 전날은 upcoming이고 시작 당일부터는 아니다."""
+    row = _pick(
+        database,
+        "SELECT announcement_id, apply_start FROM announcements"
+        " WHERE apply_start IS NOT NULL LIMIT 1",
+    )
+    notice_id, start = row["announcement_id"], row["apply_start"]
+
+    before = repository.get_notice(notice_id, [], start - timedelta(days=1))
+    opened = repository.get_notice(notice_id, [], start)
+
+    assert before is not None and opened is not None
+    assert before.status == "upcoming"
+    assert opened.status in {"open", "soon"}
 
 
 @pytest.mark.db

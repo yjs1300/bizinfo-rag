@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from qdrant_client.http.exceptions import ResponseHandlingException
 
 from rag_service.main import create_app
 from rag_service.routes import Services
@@ -182,6 +183,16 @@ def test_build_services_fails_when_db_down(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 @pytest.mark.db
+def test_build_services_fails_when_qdrant_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Qdrant에 연결할 수 없으면 서비스 생성이 예외로 끝난다."""
+    from rag_service.main import build_services
+
+    monkeypatch.setenv("QDRANT_URL", "http://127.0.0.1:6399")
+    with pytest.raises(ResponseHandlingException):
+        build_services()
+
+
+@pytest.mark.db
 def test_build_services_warms_up_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
     """서비스를 만들 때 임베딩 모델을 미리 한 번 부른다."""
     from rag_service import main
@@ -205,13 +216,14 @@ def test_build_services_warms_up_embedder(monkeypatch: pytest.MonkeyPatch) -> No
         assert embedded == ["warmup"]
     finally:
         services.database.close()
+        services.searcher.close()
 
 
-def test_lifespan_closes_database() -> None:
-    """앱이 끝나면 서비스가 가진 DB를 닫는다."""
+def test_lifespan_closes_connections() -> None:
+    """앱이 끝나면 서비스가 가진 DB와 검색기를 닫는다."""
 
-    class FakeDatabase:
-        """`close()` 호출을 기록하는 가짜 DB."""
+    class FakeResource:
+        """`close()` 호출을 기록하는 가짜 연결."""
 
         closed = False
 
@@ -219,15 +231,18 @@ def test_lifespan_closes_database() -> None:
             """닫힘을 기록한다."""
             self.closed = True
 
-    database = FakeDatabase()
+    database, searcher = FakeResource(), FakeResource()
     services = Services(
         graph=FakeGraph(),  # type: ignore[arg-type]
         repository=FakeRepository(),  # type: ignore[arg-type]
         database=database,  # type: ignore[arg-type]
+        searcher=searcher,  # type: ignore[arg-type]
     )
     with TestClient(create_app(services)):
         assert not database.closed
+        assert not searcher.closed
     assert database.closed
+    assert searcher.closed
 
 
 if __name__ == "__main__":

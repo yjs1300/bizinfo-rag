@@ -14,6 +14,7 @@ def test_defaults() -> None:
     assert settings.db_user == "manager"
     assert settings.db_name == "support_rag"
     assert settings.db_password == "x"
+    assert settings.qdrant_url == "http://127.0.0.1:6333"
     assert settings.llm_provider == "qwen"
     assert settings.qwen_model == "Qwen/Qwen2.5-1.5B-Instruct"
     assert settings.openai_model == "gpt-4o-mini"

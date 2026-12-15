@@ -26,7 +26,7 @@ import mock_data
 USE_MOCK = os.getenv("USE_MOCK", "true").strip().lower() != "false"
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8000").rstrip("/")
 TIMEOUT_SEC = 15                      # 조회 응답을 기다리는 최대 시간(초)
-ASK_TIMEOUT_SEC = 300                 # 답변을 기다리는 최대 시간(초). Docker(CPU)에서 약 3분 반 걸린다
+ASK_TIMEOUT_SEC = 600                 # 답변을 기다리는 최대 시간(초). Docker(CPU)에서 5분 넘게 걸린 적이 있다
 
 
 def _error(message: str) -> dict:

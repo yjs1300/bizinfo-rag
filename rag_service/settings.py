@@ -1,6 +1,6 @@
 """환경 변수 기반 설정 모듈.
 
-루트 `.env`를 읽어 DB 접속 정보와 LLM 공급자 설정을 `Settings`로 묶는다.
+루트 `.env`를 읽어 DB·Qdrant 접속 정보와 LLM 공급자 설정을 `Settings`로 묶는다.
 """
 
 import os
@@ -24,6 +24,7 @@ class Settings:
         db_user: MariaDB 사용자.
         db_password: MariaDB 비밀번호. 없으면 빈 문자열.
         db_name: MariaDB 데이터베이스 이름.
+        qdrant_url: Qdrant 주소.
         llm_provider: LLM 공급자(`qwen` 또는 `openai`).
         qwen_model: Qwen 모델 이름.
         openai_model: OpenAI 모델 이름.
@@ -35,6 +36,7 @@ class Settings:
     db_user: str
     db_password: str = field(repr=False)
     db_name: str
+    qdrant_url: str
     llm_provider: str
     qwen_model: str
     openai_model: str
@@ -73,6 +75,7 @@ class Settings:
             db_user=env.get("DB_USER", "manager"),
             db_password=env.get("DB_PASSWORD", ""),
             db_name=env.get("DB_NAME", "support_rag"),
+            qdrant_url=env.get("QDRANT_URL", "http://127.0.0.1:6333"),
             llm_provider=provider,
             qwen_model=env.get("QWEN_MODEL", "Qwen/Qwen2.5-1.5B-Instruct"),
             openai_model=env.get("OPENAI_MODEL", "gpt-4o-mini"),

@@ -16,6 +16,15 @@ services:
     volumes:
       - mariadb_data:/var/lib/mysql
 
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    container_name: project1-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
   rag_service:
     build:
       context: .
@@ -28,8 +37,10 @@ services:
     environment:
       DB_HOST: mariadb
       DB_PORT: "3306"
+      QDRANT_URL: http://qdrant:6333
     depends_on:
       - mariadb
+      - qdrant
     volumes:
       - ${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/root/.cache/huggingface
 
@@ -48,3 +59,4 @@ services:
 
 volumes:
   mariadb_data:
+  qdrant_data:

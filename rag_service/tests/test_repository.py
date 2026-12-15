@@ -1,11 +1,13 @@
-"""NoticeRepository 테스트. 로컬 MariaDB가 필요하다."""
+"""NoticeRepository 테스트. 로컬 MariaDB와 적재된 Qdrant가 필요하다."""
 
 from datetime import date
 
 import pytest
+from qdrant_client import QdrantClient
 
 from rag_service.database import Database
 from rag_service.repository import NoticeRepository
+from rag_service.search.qdrant import QdrantSearcher, make_point_id
 from rag_service.settings import Settings
 
 TODAY = date(2026, 12, 12)
@@ -15,6 +17,13 @@ TODAY = date(2026, 12, 12)
 def database() -> Database:
     """실제 설정으로 만든 DB 객체."""
     return Database(Settings.from_env())
+
+
+@pytest.fixture(scope="module")
+def repository(database: Database) -> NoticeRepository:
+    """실제 DB와 Qdrant를 쓰는 저장소."""
+    client = QdrantClient(url=Settings.from_env().qdrant_url)
+    return NoticeRepository(database, QdrantSearcher(client))
 
 
 def _pick(database: Database, sql: str) -> dict:
@@ -38,11 +47,11 @@ _SUMMARY_SQL = (
 
 
 @pytest.mark.db
-def test_notice_with_neighbors(database: Database) -> None:
+def test_notice_with_neighbors(database: Database, repository: NoticeRepository) -> None:
     """첨부 청크는 seq-1, seq, seq+1이 순서대로 오고 가운데만 근거다."""
     row = _pick(database, _ATTACHMENT_SQL)
 
-    notice = NoticeRepository(database).get_notice(
+    notice = repository.get_notice(
         row["announcement_id"], [row["chunk_id"]], TODAY
     )
 
@@ -54,11 +63,11 @@ def test_notice_with_neighbors(database: Database) -> None:
 
 
 @pytest.mark.db
-def test_notice_summary_chunk(database: Database) -> None:
+def test_notice_summary_chunk(database: Database, repository: NoticeRepository) -> None:
     """사업개요 청크는 앞뒤 없이 그 청크만 돌려준다."""
     row = _pick(database, _SUMMARY_SQL)
 
-    notice = NoticeRepository(database).get_notice(
+    notice = repository.get_notice(
         row["announcement_id"], [row["chunk_id"]], TODAY
     )
 
@@ -68,40 +77,42 @@ def test_notice_summary_chunk(database: Database) -> None:
 
 
 @pytest.mark.db
-def test_notice_missing(database: Database) -> None:
+def test_notice_missing(repository: NoticeRepository) -> None:
     """없는 공고는 None."""
-    assert NoticeRepository(database).get_notice("NO_SUCH_ID", [], TODAY) is None
+    assert repository.get_notice("NO_SUCH_ID", [], TODAY) is None
 
 
 @pytest.mark.db
-def test_lineage_attachment(database: Database) -> None:
-    """첨부 청크의 계보는 documents가 있고 qdrant는 None이다."""
+def test_lineage_attachment(database: Database, repository: NoticeRepository) -> None:
+    """첨부 청크의 계보는 Qdrant 포인트와 documents가 모두 같은 청크를 가리킨다."""
     row = _pick(database, _ATTACHMENT_SQL)
 
-    lineage = NoticeRepository(database).get_lineage(row["chunk_id"])
+    lineage = repository.get_lineage(row["chunk_id"])
 
     assert lineage is not None
-    assert lineage.qdrant is None
+    assert lineage.qdrant is not None
+    assert lineage.qdrant["point_id"] == make_point_id(row["chunk_id"])
+    assert lineage.qdrant["payload"]["document_id"] == row["document_id"]
     assert lineage.rdb.documents is not None
     assert lineage.rdb.documents["document_id"] == row["document_id"]
     assert lineage.announcement["announcement_id"] == row["announcement_id"]
 
 
 @pytest.mark.db
-def test_lineage_summary_chunk(database: Database) -> None:
+def test_lineage_summary_chunk(database: Database, repository: NoticeRepository) -> None:
     """사업개요 청크의 계보는 documents가 None이다."""
     row = _pick(database, _SUMMARY_SQL)
 
-    lineage = NoticeRepository(database).get_lineage(row["chunk_id"])
+    lineage = repository.get_lineage(row["chunk_id"])
 
     assert lineage is not None
     assert lineage.rdb.documents is None
 
 
 @pytest.mark.db
-def test_lineage_missing(database: Database) -> None:
+def test_lineage_missing(repository: NoticeRepository) -> None:
     """없는 청크는 None."""
-    assert NoticeRepository(database).get_lineage("NO_SUCH_CHUNK") is None
+    assert repository.get_lineage("NO_SUCH_CHUNK") is None
 
 
 if __name__ == "__main__":

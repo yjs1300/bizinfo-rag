@@ -1,5 +1,8 @@
 """NoticeGrouper 테스트."""
 
+from dataclasses import replace
+from datetime import date
+
 import pytest
 
 from rag_service.grouping import NoticeGrouper
@@ -14,6 +17,7 @@ def _hit(chunk_id: str, announcement_id: str, distance: float) -> ChunkHit:
         title=f"공고 {announcement_id}",
         organization=None,
         category=None,
+        apply_start=None,
         apply_end=None,
         source_url=None,
         section_title=None,
@@ -32,6 +36,14 @@ def test_rank_by_best_distance() -> None:
 
     assert result.evidence[0].announcement_id == "B"
     assert result.evidence[0].best_distance == 0.26
+
+
+def test_group_keeps_application_period() -> None:
+    """공고 묶음에 청크의 신청 시작일과 마감일이 그대로 담긴다."""
+    start, end = date(2026, 12, 17), date(2026, 12, 23)
+    hit = replace(_hit("a0", "A", 0.1), apply_start=start, apply_end=end)
+    group = NoticeGrouper().group([hit], {}).related[0]
+    assert (group.apply_start, group.apply_end) == (start, end)
 
 
 def test_limits() -> None:

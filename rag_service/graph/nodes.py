@@ -49,17 +49,23 @@ def split_answer(text: str) -> tuple[str, list[str]]:
     return "\n".join(plain), bullets
 
 
-def notice_status(apply_end: date | None, today: date) -> tuple[str, str | None]:
-    """마감일로 공고 상태와 D-day 글을 정한다.
+def notice_status(
+    apply_start: date | None, apply_end: date | None, today: date
+) -> tuple[str, str | None]:
+    """신청 시작일과 마감일로 공고 상태와 D-day 글을 정한다.
 
     Args:
+        apply_start: 신청 시작일. 없으면 `None`.
         apply_end: 신청 마감일. 없으면 `None`.
         today: 오늘 날짜.
 
     Returns:
-        (status, d_day). 남은 날이 7 이하면 `soon`, 아니면 `open`.
+        (status, d_day). 시작일이 오늘보다 뒤면 마감일과 상관없이
+        `("upcoming", None)`. 그 밖에는 남은 날이 7 이하면 `soon`, 아니면 `open`이고
         마감일이 없으면 `("open", None)`.
     """
+    if apply_start is not None and apply_start > today:
+        return "upcoming", None
     if apply_end is None:
         return "open", None
     remaining = (apply_end - today).days
@@ -82,7 +88,7 @@ def assemble_response(
         evidence: 번호가 있는 근거 공고.
         related: 관련 공고 전체.
         searched: 검색 툴을 한 번이라도 실행했는지 여부.
-        today: 오늘 날짜(마감 상태 계산용).
+        today: 오늘 날짜(접수 상태 계산용).
         latency_ms: 응답 시간(ms).
 
     Returns:
@@ -144,7 +150,7 @@ def _build_citations(groups: list[NoticeGroup]) -> list[Citation]:
 
 def _build_card(group: NoticeGroup, cited: set[int], today: date) -> NoticeCard:
     """관련 공고 한 건의 카드를 만든다. 출처로 쓴 공고에는 `cited_n`을 붙인다."""
-    status, d_day = notice_status(group.apply_end, today)
+    status, d_day = notice_status(group.apply_start, group.apply_end, today)
     return NoticeCard(
         announcement_id=group.announcement_id,
         title=group.title,
@@ -152,6 +158,7 @@ def _build_card(group: NoticeGroup, cited: set[int], today: date) -> NoticeCard:
         category=group.category,
         status=status,
         d_day=d_day,
+        apply_start=group.apply_start.isoformat() if group.apply_start else None,
         apply_end=group.apply_end.isoformat() if group.apply_end else None,
         cited_n=group.n if group.n in cited else None,
     )

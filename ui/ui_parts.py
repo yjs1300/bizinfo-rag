@@ -29,8 +29,9 @@ html, body, [class*="css"] {{ font-family: 'Pretendard', 'Malgun Gothic', sans-s
 .badge-sql  {{ color:{TEAL}; border-color:{TEAL}; }}
 .badge-none {{ color:{GRAY}; border-color:#9CA3AF; }}
 
-/* 공고 상태 표시 (접수중/마감임박/마감) */
+/* 공고 상태 표시 (접수예정/접수중/마감임박/마감) */
 .status {{ display:inline-block; padding:1px 8px; border-radius:999px; color:#fff; font-size:12px; }}
+.status-upcoming {{ background:{NAVY}; }}
 .status-open   {{ background:{GREEN}; }}
 .status-soon   {{ background:{AMBER}; }}
 .status-closed {{ background:#9CA3AF; }}
@@ -52,7 +53,7 @@ html, body, [class*="css"] {{ font-family: 'Pretendard', 'Malgun Gothic', sans-s
 </style>
 """
 
-STATUS_LABEL = {"open": "접수중", "soon": "마감임박", "closed": "마감"}
+STATUS_LABEL = {"upcoming": "접수예정", "open": "접수중", "soon": "마감임박", "closed": "마감"}
 TYPE_BADGE = {
     "rag": ("공고 근거 답변", "badge-rag"),
     "sql": ("숫자 답변 (DB에서 직접 조회)", "badge-sql"),

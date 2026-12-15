@@ -13,6 +13,7 @@ UI_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(UI_DIR))
 
 import api_client  # noqa: E402
+import mock_data  # noqa: E402
 import ui_parts as ui  # noqa: E402
 
 
@@ -103,6 +104,30 @@ def test_uncited_notice_explains_empty_body(app: AppTest) -> None:
     assert not app.exception
     assert "근거로 쓰이지 않아" in shown_text(app)
     assert not app.expander
+
+
+def test_upcoming_notice_shows_label_and_period(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """접수 전 공고는 접수예정 배지와 신청 기간을 보여 준다."""
+    answer = make_answer("A")
+    answer["notices"][0].update(
+        status="upcoming", d_day=None, apply_start="2026-12-17", apply_end="2026-12-23")
+    monkeypatch.setattr(api_client, "ask", lambda *args: answer)
+    app.button(key="ex_0").click().run()
+
+    text = shown_text(app)
+    assert not app.exception
+    assert "접수예정" in text
+    assert "신청 2026-12-17 ~ 2026-12-23" in text
+
+
+def test_mock_status_upcoming_before_start() -> None:
+    """가짜 데이터도 시작 전이면 upcoming, 시작 당일부터는 마감일로 정한다."""
+    tomorrow = {"apply_start": mock_data._d(1), "apply_end": mock_data._d(3)}
+    started = {"apply_start": mock_data._d(0), "apply_end": mock_data._d(3)}
+    assert (mock_data.status_of(tomorrow), mock_data.d_day(tomorrow)) == ("upcoming", None)
+    assert (mock_data.status_of(started), mock_data.d_day(started)) == ("soon", "D-3")
 
 
 def test_text_helpers_block_html_and_keep_source_shape() -> None:

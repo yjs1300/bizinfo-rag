@@ -189,10 +189,12 @@ ANNOUNCEMENT_BY_ID = {n["announcement_id"]: n for n in NOTICES}
 
 
 # ─────────────────────────────────────────────
-# 2. 공고 상태 계산 (접수중 / 마감임박 / 마감)
+# 2. 공고 상태 계산 (접수예정 / 접수중 / 마감임박 / 마감)
 # ─────────────────────────────────────────────
 def status_of(notice: dict) -> str:
-    """마감일과 오늘 날짜를 비교해 상태를 돌려줍니다: open / soon / closed"""
+    """신청 기간과 오늘 날짜를 비교해 상태를 돌려줍니다: upcoming / open / soon / closed"""
+    if date.fromisoformat(notice["apply_start"]) > TODAY:
+        return "upcoming"
     end = date.fromisoformat(notice["apply_end"])
     if end < TODAY:
         return "closed"
@@ -201,8 +203,10 @@ def status_of(notice: dict) -> str:
     return "open"
 
 
-def d_day(notice: dict) -> str:
-    """'D-5' 같은 남은 기간 표시. 마감된 공고는 '마감'."""
+def d_day(notice: dict) -> str | None:
+    """'D-5' 같은 남은 기간 표시. 마감된 공고는 '마감', 접수 전 공고는 None."""
+    if status_of(notice) == "upcoming":
+        return None
     end = date.fromisoformat(notice["apply_end"])
     left = (end - TODAY).days
     return "마감" if left < 0 else f"D-{left}"
@@ -215,6 +219,7 @@ def notice_card(notice: dict, cited_n=None, score=None) -> dict:
         "title": notice["title"],
         "agency": notice["agency"],
         "category": notice["category"],
+        "apply_start": notice["apply_start"],
         "apply_end": notice["apply_end"],
         "status": status_of(notice),
         "d_day": d_day(notice),

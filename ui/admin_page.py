@@ -17,7 +17,7 @@ ss = st.session_state
 ss.setdefault("refresh_result", None)   # 마지막 갱신 결과
 
 stats = api_client.get_stats()
-ui.header(stats.get("last_refresh", "-"))
+ui.header()
 
 st.markdown("## 데이터 갱신")
 st.caption("기업마당에서 신규·변경 공고를 확인하고, 바뀐 공고만 검색 데이터에 다시 반영합니다 (증분 갱신).")

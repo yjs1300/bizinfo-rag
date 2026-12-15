@@ -40,6 +40,11 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8501:8501"
+    environment:
+      USE_MOCK: "false"
+      BASE_URL: http://rag_service:8000
+    depends_on:
+      - rag_service
 
 volumes:
   mariadb_data:

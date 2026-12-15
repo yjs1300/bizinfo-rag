@@ -4,8 +4,10 @@ api_client.py  ─ 화면과 서버(FastAPI) 사이의 '연결 창구'
 화면 코드는 서버와 직접 통신하지 않고 이 파일의 함수만 부릅니다.
 그래서 서버가 바뀌어도 이 파일만 고치면 됩니다.
 
-USE_MOCK = True  → mock_data.py 의 가짜 응답을 사용 (서버 없이 화면 개발·시연)
-USE_MOCK = False → 실제 서버(BASE_URL)에 요청을 보냄
+환경 변수로 동작을 고릅니다. 코드는 고치지 않아도 됩니다.
+  USE_MOCK=true (기본) → mock_data.py 의 가짜 응답을 사용 (서버 없이 화면 개발·시연)
+  USE_MOCK=false       → 실제 서버(BASE_URL)에 요청을 보냄
+  BASE_URL             → 서버 주소 (기본 http://localhost:8000)
 
 MVP에서 화면이 쓰는 주소:
   POST /api/ask
@@ -13,15 +15,18 @@ MVP에서 화면이 쓰는 주소:
   GET  /api/lineage/{chunk_id}
 """
 
+import os
 import time
+
 import requests
 
 import mock_data
 
 # ── 설정값 ───────────────────────────────────
-USE_MOCK = True                       # 서버가 준비되면 False 로 바꾸세요
-BASE_URL = "http://localhost:8000"    # 서버 주소 (서버 담당에게 확인)
-TIMEOUT_SEC = 15                      # 서버 응답을 기다리는 최대 시간(초)
+USE_MOCK = os.getenv("USE_MOCK", "true").strip().lower() != "false"
+BASE_URL = os.getenv("BASE_URL", "http://localhost:8000").rstrip("/")
+TIMEOUT_SEC = 15                      # 조회 응답을 기다리는 최대 시간(초)
+ASK_TIMEOUT_SEC = 300                 # 답변을 기다리는 최대 시간(초). Docker(CPU)에서 약 3분 반 걸린다
 
 
 def _error(message: str) -> dict:
@@ -43,7 +48,7 @@ def ask(question: str, session_id: str, focus_announcement_id=None) -> dict:
     돌려주는 값(dict)의 주요 항목:
       answer_type : "rag"(공고 근거 답변) / "no_answer"(답 없음) / "error"
       answer      : 답변 문장
-      citations   : 출처 목록 [{n, announcement_id, chunk_id, field, snippet, score, ...}]
+      citations   : 출처 목록 [{n, announcement_id, chunk_id, field, snippet, ...}]
       notices     : 오른쪽 '관련 공고' 목록
     """
     if USE_MOCK:
@@ -52,7 +57,7 @@ def ask(question: str, session_id: str, focus_announcement_id=None) -> dict:
     try:
         res = requests.post(f"{BASE_URL}/api/ask",
                             json={"question": question, "session_id": session_id},
-                            timeout=TIMEOUT_SEC)
+                            timeout=ASK_TIMEOUT_SEC)
         res.raise_for_status()
         return res.json()
     except requests.Timeout:

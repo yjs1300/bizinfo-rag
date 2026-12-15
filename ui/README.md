@@ -1,7 +1,7 @@
 # 지원사업 찾기 도우미 – 화면(UI)
 
 지원사업 공고 RAG 프로젝트의 사용자 화면입니다. Python **Streamlit**으로 만들었습니다.
-지금은 **가짜 데이터(mock)**로 동작하며, 서버(FastAPI)가 준비되면 설정값 하나만 바꿔 연결합니다.
+그냥 실행하면 **가짜 데이터(mock)**로 동작하고, 환경 변수 `USE_MOCK=false`를 주면 실제 서버(FastAPI)에 연결합니다.
 
 | 화면 | 파일 | 내용 |
 |---|---|---|
@@ -65,14 +65,27 @@ streamlit run app.py
 
 ## 4. 서버(FastAPI)와 연결하기
 
-`api_client.py` 맨 위의 설정만 바꿉니다.
+코드는 고치지 않고 환경 변수로 바꿉니다. 저장소 루트의 `docker compose up -d`로 띄우면 이미 실제 서버에 연결되어 있습니다.
 
-```python
-USE_MOCK = False                      # True → False
-BASE_URL = "http://localhost:8000"    # 서버 담당에게 받은 주소
+| 환경 변수 | 기본값 | 뜻 |
+|---|---|---|
+| `USE_MOCK` | `true` | `false`면 실제 서버에 연결 |
+| `BASE_URL` | `http://localhost:8000` | 서버 주소 |
+
+Windows 명령 프롬프트:
+
+```
+set USE_MOCK=false
+streamlit run app.py
 ```
 
-서버가 돌려줘야 하는 응답 형식은 `api_client.py`의 `ask()` 설명과 `mock_data.py`의 `mock_ask()`를 기준으로 서버 담당과 맞춥니다.
+Mac:
+
+```
+USE_MOCK=false streamlit run app.py
+```
+
+응답 형식은 서버를 띄운 뒤 `http://localhost:8000/docs`에서 확인합니다.
 
 | API | 쓰는 화면 |
 |---|---|
@@ -89,9 +102,10 @@ support_ui/
 ├─ app.py            프로그램 시작 파일 (결과 화면만 실행)
 ├─ user_page.py      질문·답변·공고 상세·데이터 계보
 ├─ admin_page.py     이전 운영자 화면. MVP 메뉴에서는 빼 둠
-├─ api_client.py     서버와 통신하는 창구 (USE_MOCK 설정)
+├─ api_client.py     서버와 통신하는 창구 (USE_MOCK, BASE_URL)
 ├─ mock_data.py      가짜 공고 데이터와 가짜 서버 응답
 ├─ ui_parts.py       공통 디자인(CSS)과 배지 같은 화면 조각
+├─ tests/            화면 동작 테스트
 ├─ requirements.txt  설치할 프로그램 목록
 └─ .streamlit/config.toml  화면 색상 설정
 ```

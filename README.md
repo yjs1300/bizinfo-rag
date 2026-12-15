@@ -77,7 +77,8 @@ docker compose up -d
 
 - DB(3380), RAG API(8000), 화면(8501)이 함께 뜹니다.
 - CPU로 실행되어 질문 1건에 약 3분 반이 걸립니다.
-- 코드를 고친 뒤에는 `docker compose up -d --build rag_service`로 다시 빌드합니다.
+- 화면은 실제 RAG API에 연결됩니다.
+- 코드를 고친 뒤에는 `docker compose up -d --build rag_service ui`로 다시 빌드합니다.
 
 ### 로컬 실행 (Mac GPU, 데모 권장)
 
@@ -89,7 +90,13 @@ docker compose up -d mariadb
 PYTHONPATH=data_pipeline uv run uvicorn rag_service.main:app --port 8000
 ```
 
-- Docker의 rag 컨테이너가 8000 포트를 쓰고 있으면 먼저 `docker compose stop rag_service`를 실행합니다.
+화면은 다른 터미널에서 띄웁니다. `USE_MOCK=false`를 빼면 서버 없이 가짜 데이터로 동작합니다.
+
+```bash
+cd ui && USE_MOCK=false uv run streamlit run app.py
+```
+
+- Docker의 rag 컨테이너가 8000 포트를 쓰고 있으면 먼저 `docker compose stop rag_service ui`를 실행합니다.
 - 서버가 시작될 때 DB와 임베딩 모델을 확인합니다. 둘 중 하나라도 안 되면 서버가 뜨지 않습니다.
 - LLM은 `.env`의 `LLM_PROVIDER`로 고릅니다. 기본은 `qwen`이고, `openai`는 개발용이며 `OPENAI_API_KEY`가 필요합니다.
 

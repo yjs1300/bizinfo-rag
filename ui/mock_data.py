@@ -36,13 +36,14 @@ NOTICES = [
         "max_years": 7,  # 업력 7년 이내
         "apply_start": _d(-15),
         "apply_end": _d(20),
-        "keywords": ["온라인", "판로", "쇼핑몰", "판매", "입점", "상세페이지"],
+        "keywords": ["온라인", "판로", "쇼핑몰", "판매", "입점", "상세페이지", "업력", "매출", "신청", "서류"],
         "summary": "온라인 쇼핑몰 입점과 상세페이지 제작을 지원합니다",
         "target_text": "업력 7년 이내 소상공인",
         "body": [
             {"chunk_id": "PBLN_000101#1", "field": "사업목적", "text": "소상공인의 온라인 판로 확대를 위해 온라인 쇼핑몰 입점과 상세페이지 제작을 지원합니다."},
             {"chunk_id": "PBLN_000101#2", "field": "지원대상", "text": "공고일 기준 업력 7년 이내 소상공인 (도소매업·제조업 포함)"},
             {"chunk_id": "PBLN_000101#3", "field": "지원내용", "text": "업체당 [지원 금액] 이내, 입점 수수료와 콘텐츠 제작비"},
+            {"chunk_id": "PBLN_000101#4", "field": "제출서류", "text": "사업자등록증, 최근 1년 매출 증빙, 지원사업 신청서를 제출합니다."},
         ],
     },
     {
@@ -55,7 +56,7 @@ NOTICES = [
         "max_years": None,
         "apply_start": _d(-10),
         "apply_end": _d(5),
-        "keywords": ["디지털", "전환", "바우처", "온라인", "판매", "도구", "솔루션"],
+        "keywords": ["디지털", "전환", "바우처", "온라인", "판매", "도구", "솔루션", "업력", "매출", "신청"],
         "summary": "온라인 판매 도구(쇼핑몰 솔루션, 주문 관리 등) 도입을 지원합니다",
         "target_text": "서울 소재 소상공인·소기업",
         "body": [
@@ -175,8 +176,16 @@ NOTICES = [
     },
 ]
 
-# 공고 ID로 빠르게 찾기 위한 사전(dict)
-NOTICE_BY_ID = {n["notice_id"]: n for n in NOTICES}
+# API에서는 공고 ID 이름을 announcement_id 로 씁니다.
+# 청크(chunk)는 공고 본문을 잘라 둔 문단입니다. seq 는 문단 순서입니다.
+for _notice in NOTICES:
+    _notice["announcement_id"] = _notice.pop("notice_id")
+    for _i, _chunk in enumerate(_notice["body"], start=1):
+        _chunk["seq"] = _i
+        _chunk["section_title"] = _chunk.get("field", "")
+        _chunk.setdefault("page_no", _i)
+
+ANNOUNCEMENT_BY_ID = {n["announcement_id"]: n for n in NOTICES}
 
 
 # ─────────────────────────────────────────────
@@ -202,7 +211,7 @@ def d_day(notice: dict) -> str:
 def notice_card(notice: dict, cited_n=None, score=None) -> dict:
     """화면의 '공고 카드'에 필요한 항목만 뽑아서 돌려줍니다 (서버 응답의 notices[] 형식)."""
     return {
-        "notice_id": notice["notice_id"],
+        "announcement_id": notice["announcement_id"],
         "title": notice["title"],
         "agency": notice["agency"],
         "category": notice["category"],
@@ -240,11 +249,8 @@ def match_profile(notice: dict, profile: dict) -> bool:
 #    (실제 서버는 더 정교한 방법으로 구분합니다)
 # ─────────────────────────────────────────────
 def classify(question: str) -> str:
+    """질문 글자를 보고 답 종류를 나눕니다. MVP에서는 근거 답변과 근거 없음만 나눕니다."""
     q = question.replace(" ", "")
-    if "오류테스트" in q:
-        return "error"
-    if any(w in q for w in ["몇건", "몇개", "건수", "개수", "몇곳", "합계"]):
-        return "sql"
     if any(w in q for w in ["예측", "내년", "전망", "앞으로나올"]):
         return "no_answer"
     return "rag"
@@ -259,85 +265,113 @@ def _score(notice: dict, question: str) -> float:
     return round(min(0.95, 0.30 + 0.15 * hits), 2)
 
 
-def mock_ask(question: str, profile: dict, focus_notice_id=None) -> dict:
-    kind = classify(question)
-    filtered = [n for n in NOTICES if match_profile(n, profile)]
+def _pick_chunk(notice: dict, question: str) -> dict:
+    """질문과 가장 가까운 문단 하나를 고릅니다. 이어서 물은 '서류'는 제출서류 문단을 고릅니다."""
+    if "서류" in question:
+        found = next((c for c in notice["body"] if "서류" in c.get("section_title", "")), None)
+        if found:
+            return found
+    return next((c for c in notice["body"] if c.get("section_title") in ("지원대상", "신청기간")), notice["body"][0])
 
-    if kind == "error":
-        # 오류 상황 흉내: 답변은 실패했지만 검색된 공고 목록은 함께 보낸다
-        return {"answer_type": "error", "answer": "", "citations": [],
-                "notices": [notice_card(n) for n in filtered[:4]], "aggregate": None, "latency_ms": 10000}
 
-    if kind == "no_answer":
+def mock_ask(question: str, focus_announcement_id=None) -> dict:
+    """가짜 POST /api/ask. 회사 조건은 질문 문장에 들어 있다고 보고, 따로 받지 않습니다."""
+    if classify(question) == "no_answer":
         return {"answer_type": "no_answer", "reason": "out_of_scope",
                 "answer": "보유한 공고에서 근거를 찾지 못했습니다. 공고에 없는 내용은 답변하지 않습니다.",
-                "citations": [], "notices": [], "aggregate": None, "latency_ms": 1200}
+                "answer_lines": [], "citations": [], "notices": [], "latency_ms": 1200, "error_message": None}
 
-    if kind == "sql":
-        # '이번 달 마감'처럼 숫자를 묻는 질문 → 공고 목록에서 직접 센다 (= SQL COUNT 역할)
-        month_end = [n for n in filtered if status_of(n) != "closed"
-                     and n["apply_end"][:7] == TODAY.isoformat()[:7]]
-        conds = [f"마감일: {TODAY.isoformat()[:7]}월 중", "접수중 공고만"]
-        if profile.get("region", "전체") != "전체":
-            conds.append(f"지역: {profile['region']} + 전국")
-        if profile.get("size", "전체") != "전체":
-            conds.append(f"기업 규모: {profile['size']}")
-        return {"answer_type": "sql", "answer": "",
-                "citations": [],
-                "notices": [notice_card(n) for n in sorted(month_end, key=lambda x: x["apply_end"])],
-                "aggregate": {"label": f"{TODAY.month}월에 마감되는 접수중 공고", "value": len(month_end),
-                              "unit": "건", "conditions": conds},
-                "latency_ms": 640}
-
-    # ── kind == "rag": 관련 공고를 찾아 근거와 함께 답한다 ──
-    if not filtered:
-        return {"answer_type": "no_answer", "reason": "no_match",
-                "answer": "선택한 조건에 맞는 공고가 없습니다.",
-                "citations": [], "notices": [], "aggregate": None, "latency_ms": 900}
-
-    if focus_notice_id and focus_notice_id in NOTICE_BY_ID:
-        ranked = [NOTICE_BY_ID[focus_notice_id]]
+    # 마감된 공고는 검색에서 빼니다.
+    opened = [n for n in NOTICES if status_of(n) != "closed"]
+    if focus_announcement_id and focus_announcement_id in ANNOUNCEMENT_BY_ID:
+        ranked = [ANNOUNCEMENT_BY_ID[focus_announcement_id]]
     else:
-        ranked = sorted(filtered, key=lambda n: _score(n, question), reverse=True)
+        ranked = sorted(opened, key=lambda n: _score(n, question), reverse=True)
 
-    open_ones = [n for n in ranked if status_of(n) != "closed"
-                 and (focus_notice_id or _score(n, question) >= 0.45)][:2]
-    closed_ones = [n for n in ranked if status_of(n) == "closed"]
-    if not open_ones:
+    picked = [n for n in ranked if focus_announcement_id or _score(n, question) >= 0.45][:2]
+    if not picked:
         return {"answer_type": "no_answer", "reason": "no_match",
                 "answer": "질문과 관련된 접수중 공고를 찾지 못했습니다.",
-                "citations": [], "notices": [notice_card(n) for n in ranked[:4]], "aggregate": None, "latency_ms": 1500}
+                "answer_lines": [], "citations": [], "notices": [], "latency_ms": 1500, "error_message": None}
 
     lines, citations = [], []
-    for i, n in enumerate(open_ones, start=1):
-        target_chunk = next((c for c in n["body"] if c["field"] in ("지원대상", "신청기간")), n["body"][0])
-        lines.append(f"{n['title']}: {n['summary']}. 대상은 {n['target_text']}이며, {n['apply_end']}에 마감됩니다. [{i}]")
-        citations.append({"n": i, "notice_id": n["notice_id"], "title": n["title"], "agency": n["agency"],
-                          "chunk_id": target_chunk["chunk_id"], "field": target_chunk["field"],
-                          "snippet": target_chunk["text"]})
-    head = "선택한 조건에 맞는 관련 공고는 {}건입니다.".format(len(open_ones))
-    note = ""
-    if closed_ones and not focus_notice_id:
-        note = f"참고: 검색 결과 중 「{closed_ones[0]['title']}」은(는) 접수가 마감되어 답변에서 제외했습니다."
-
-    cited_ids = {c["notice_id"]: c["n"] for c in citations}
-    shown = ranked[:4]
+    for i, n in enumerate(picked, start=1):
+        target = _pick_chunk(n, question)
+        if "서류" in question:
+            lines.append(f"{n['title']}: 제출 서류는 {target['text']} [{i}]")
+        else:
+            lines.append(f"{n['title']}: {n['summary']}. 대상은 {n['target_text']}이며, {n['apply_end']}에 마감됩니다. [{i}]")
+        citations.append({
+            "n": i, "announcement_id": n["announcement_id"], "chunk_id": target["chunk_id"],
+            "title": n["title"], "agency": n["agency"], "field": target["section_title"],
+            "snippet": target["text"], "page_no": target["page_no"], "score": _score(n, question),
+        })
+    cited_ids = {c["announcement_id"]: c["n"] for c in citations}
+    shown = [n for n in ranked if focus_announcement_id or _score(n, question) >= 0.45][:4]
     return {"answer_type": "rag",
-            "answer": head, "answer_lines": lines, "note": note,
+            "answer": f"질문과 관련된 접수중 공고는 {len(picked)}건입니다.",
+            "answer_lines": lines,
             "citations": citations,
-            "notices": [notice_card(n, cited_ids.get(n["notice_id"]), _score(n, question)) for n in shown],
-            "aggregate": None, "latency_ms": 2840}
+            "notices": [notice_card(n, cited_ids.get(n["announcement_id"])) for n in shown],
+            "latency_ms": 2400, "error_message": None}
 
 
 # ─────────────────────────────────────────────
 # 5. 가짜 서버 응답: GET /api/notices/{id}
 # ─────────────────────────────────────────────
-def mock_get_notice(notice_id: str) -> dict:
-    n = NOTICE_BY_ID.get(notice_id)
+def mock_get_notice(announcement_id: str, chunk_ids=None) -> dict:
+    """가짜 GET /api/notices/{id}. 본문은 근거 문단과 그 앞뒤만 돌려줍니다."""
+    n = ANNOUNCEMENT_BY_ID.get(announcement_id)
     if n is None:
         return {"error": "not_found"}
-    return {**n, "status": status_of(n), "d_day": d_day(n),
-            "url": "https://www.bizinfo.go.kr"}
+    evidence_ids = set(chunk_ids or [])
+    if evidence_ids:
+        seqs = {c["seq"] for c in n["body"] if c["chunk_id"] in evidence_ids}
+        neighbor = set()
+        for seq in seqs:
+            neighbor.update({seq - 1, seq, seq + 1})
+        shown = [c for c in n["body"] if c["seq"] in neighbor]
+    else:
+        shown = n["body"][:3]
+    body = [{
+        "chunk_id": c["chunk_id"], "seq": c["seq"], "section_title": c["section_title"],
+        "text": c["text"], "is_evidence": c["chunk_id"] in evidence_ids,
+    } for c in shown]
+    return {
+        "announcement_id": n["announcement_id"], "title": n["title"], "agency": n["agency"],
+        "apply_start": n["apply_start"], "apply_end": n["apply_end"],
+        "status": status_of(n), "d_day": d_day(n), "target_text": n["target_text"],
+        "regions": n["regions"], "category": n["category"],
+        "source_url": "https://www.bizinfo.go.kr", "body": body,
+    }
+
+
+def mock_get_lineage(chunk_id: str) -> dict:
+    """가짜 GET /api/lineage/{chunk_id}. 답변 문단이 어느 표에서 왔는지 돌려줍니다."""
+    for n in NOTICES:
+        for c in n["body"]:
+            if c["chunk_id"] != chunk_id:
+                continue
+            doc_id = f"DOC_{n['announcement_id']}"
+            return {
+                "announcement": {"announcement_id": n["announcement_id"], "title": n["title"]},
+                "qdrant": {"point_id": f"pt-{chunk_id}", "payload": {
+                    "announcement_id": n["announcement_id"], "chunk_id": chunk_id,
+                    "section_title": c["section_title"], "is_active": True,
+                }},
+                "rdb": {
+                    "document_chunks": {
+                        "chunk_id": chunk_id, "document_id": doc_id, "seq": c["seq"],
+                        "section_title": c["section_title"], "page_no": c["page_no"],
+                    },
+                    "documents": {"document_id": doc_id, "filename": f"{n['title']}.pdf", "role": "primary", "format": "pdf"},
+                    "announcements": {
+                        "announcement_id": n["announcement_id"], "title": n["title"],
+                        "organization": n["agency"], "apply_end": n["apply_end"], "is_active": 1,
+                    },
+                },
+            }
+    return {"error": "not_found"}
 
 
 # ─────────────────────────────────────────────

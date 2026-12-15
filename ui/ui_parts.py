@@ -81,10 +81,7 @@ def chips(items) -> str:
     return "".join(f'<span class="chip">{esc(i)}</span>' for i in items)
 
 
-def header(data_time: str):
-    """모든 화면 위쪽의 서비스 이름과 데이터 기준 시각"""
-    left, right = st.columns([3, 2])
-    left.markdown("### 지원사업 찾기 도우미")
-    right.markdown(f'<div style="text-align:right;padding-top:14px" class="meta">공고 데이터 기준: {esc(data_time)} KST</div>',
-                   unsafe_allow_html=True)
-    st.caption("화면 시안입니다. 공고명·기관·수치는 모두 가상 데이터입니다.")
+def header():
+    """화면 위쪽의 서비스 이름. MVP에서는 데이터 기준 시각을 보여 주지 않습니다."""
+    st.markdown("### 지원사업 찾기 도우미")
+    st.caption("화면 시안입니다. 공고명·기관·수치는 모두 가상 데이터입니다. 회사 조건은 질문 문장에 적어 주세요.")

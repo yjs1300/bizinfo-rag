@@ -1,8 +1,8 @@
 # Streamlit 화면 색상 설정 (설계서의 디자인 시스템과 같은 색)
 [theme]
 base = "light"
-primaryColor = "#1F3A5F"
-backgroundColor = "#FFFFFF"
+primaryColor = "#6D89A8"
+backgroundColor = "#E6EAF0"
 secondaryBackgroundColor = "#F5F7FA"
 textColor = "#1F2937"
 

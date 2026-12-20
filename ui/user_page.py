@@ -25,7 +25,8 @@ EXAMPLES = [
 BIZINFO_URL = "https://www.bizinfo.go.kr"
 
 
-def main():
+def main() -> None:
+    """화면 전체를 그립니다. 왼쪽은 질문과 답변, 오른쪽은 공고 목록이나 상세입니다."""
     ss = st.session_state
     ss.setdefault("history", [])       # [{"q": 질문, "resp": 서버 응답}]
     ss.setdefault("pending", None)     # {"q": 질문, "focus": 직전 공고 ID 또는 None}
@@ -34,23 +35,19 @@ def main():
     ss.setdefault("session_id", str(uuid.uuid4()))
 
     ui.header(api_client.USE_MOCK)
-    st.markdown("## 신청할 수 있는 지원사업을 질문해 보세요")
-    st.caption("업력, 매출, 지역처럼 회사 조건은 질문 문장에 적어 주세요. "
-               "답은 가진 공고에서만 만들고, 공고에 없으면 근거 없음으로 표시합니다.")
 
-    if not ss.history and ss.pending is None:
-        st.caption("데모에서 바로 눌러 볼 질문")
-        cols = st.columns(2)
-        for i, ex in enumerate(EXAMPLES):
-            cols[i].button(ex, key=f"ex_{i}", width="stretch", on_click=start_question, args=(ex,))
-
-    left, right = st.columns([3, 2], gap="large")
+    empty = not ss.history and ss.pending is None
+    left, right = st.columns([3, 2], gap="medium")
     with left:
+        if empty:
+            render_examples()
         render_chat()
     with right:
         with st.container(border=True):
             if ss.detail_id:
                 render_detail(ss.detail_id)
+            elif empty:
+                render_home_board()
             else:
                 render_notice_list()
 
@@ -60,8 +57,8 @@ def main():
         st.rerun()
 
 
-def start_question(q: str, focus: str | None = None):
-    """질문을 처리 대기에 올립니다. 화면은 다시 그려지면서 서버(지금은 가짜 데이터)에 보냅니다."""
+def start_question(q: str, focus: str | None = None) -> None:
+    """질문을 처리 대기에 올립니다. 화면이 다시 그려지면서 서버에 보냅니다."""
     ss = st.session_state
     if q and q.strip():
         ss.pending = {"q": q.strip(), "focus": focus}
@@ -80,26 +77,41 @@ def open_detail(announcement_id: str, citations: list[dict]) -> None:
     ss.detail_citations = [c for c in citations if c["announcement_id"] == announcement_id]
 
 
-def close_detail():
+def close_detail() -> None:
+    """오른쪽 공고 상세를 닫고 목록으로 돌아갑니다."""
     st.session_state.detail_id = None
 
 
-def latest(kind=None):
-    """대화 기록에서 가장 최근 응답을 찾습니다."""
+def latest(kind: tuple[str, ...] | None = None) -> dict | None:
+    """대화 기록에서 가장 최근 응답을 찾습니다. kind를 주면 그 answer_type만 봅니다."""
     for item in reversed(st.session_state.history):
         if kind is None or item["resp"].get("answer_type") in kind:
             return item
     return None
 
 
-def last_focus():
+def last_focus() -> str | None:
     """이어서 질문할 때, 직전 근거 답변의 첫 공고를 가짜 데이터가 이어 받게 합니다."""
     item = latest(kind=("rag",))
     citations = item["resp"].get("citations", []) if item else []
     return citations[0]["announcement_id"] if citations else None
 
 
-def render_chat():
+def render_examples() -> None:
+    """질문하기 전, 바로 눌러 볼 예시 질문과 입력 안내를 보여 줍니다."""
+    with st.container(border=True):
+        st.markdown(
+            "<div class='sheet-head'>예시 질문</div>"
+            "<p class='sheet-note'>버튼을 누르거나 아래 입력창에 직접 적어도 됩니다. "
+            "업력, 매출, 지역은 질문 문장 안에 적습니다. "
+            "답은 가진 공고에서만 만들고, 공고에 없으면 근거 없음으로 표시합니다.</p>",
+            unsafe_allow_html=True)
+        for i, ex in enumerate(EXAMPLES):
+            st.button(ex, key=f"ex_{i}", width="stretch", on_click=start_question, args=(ex,))
+
+
+def render_chat() -> None:
+    """대기 중인 질문을 서버에 보내고, 지금까지의 질문과 답변을 그립니다."""
     ss = st.session_state
     if ss.pending:
         q, focus = ss.pending["q"], ss.pending["focus"]
@@ -111,10 +123,6 @@ def render_chat():
         ss.pending = None
         st.rerun()
 
-    if not ss.history:
-        st.info("위 예시 질문을 누르거나, 아래 입력창에 질문을 적어 주세요.")
-        return
-
     for idx, item in enumerate(ss.history):
         with st.chat_message("user"):
             st.markdown(item["q"])
@@ -122,55 +130,90 @@ def render_chat():
             render_answer(item["resp"], idx)
 
 
-def render_answer(resp: dict, idx: int):
-    """answer_type 에 따라 답 모양을 바꿉니다."""
+def render_answer(resp: dict, idx: int) -> None:
+    """answer_type 에 따라 답 모양을 바꿉니다.
+
+    Args:
+        resp: 서버 응답(AskResponse 모양).
+        idx: 대화 기록 안의 순서. 버튼과 카드의 key를 겹치지 않게 만듭니다.
+    """
     t = resp.get("answer_type")
 
     if t == "rag":
-        st.markdown(ui.type_badge("rag"), unsafe_allow_html=True)
-        st.markdown(ui.body_markdown(resp.get("answer", "")))
-        for line in resp.get("answer_lines", []):
-            st.markdown(f"- {ui.answer_line(line, resp.get('citations', []))}", unsafe_allow_html=True)
-        st.markdown("**출처**")
-        for c in resp.get("citations", []):
+        citations = resp.get("citations", [])
+        with st.container(key=f"answer_{idx}"):
+            st.markdown(ui.type_badge("rag"), unsafe_allow_html=True)
+            st.markdown(ui.body_markdown(resp.get("answer", "")))
+            for line in resp.get("answer_lines", []):
+                st.markdown(f"- {ui.answer_line(line, citations)}", unsafe_allow_html=True)
+        st.markdown("<div class='section-label'>출처</div>", unsafe_allow_html=True)
+        for c in citations:
             col_t, col_b = st.columns([4, 1])
             col_t.markdown(
-                f"[{c['n']}] {ui.esc(c['title'])} · {ui.esc(c['agency'])}  \n"
-                f"<span class='meta'>근거 항목: {ui.esc(c['field'])} — “{ui.snippet(c['snippet'])}”</span>",
+                f"<div class='cite-card'><span class='cite'>{c['n']}</span> "
+                f"{ui.esc(c['title'])} · {ui.esc(c['agency'])}<br>"
+                f"<span class='meta'>근거 항목: {ui.esc(c['field'])} — “{ui.snippet(c['snippet'])}”</span></div>",
                 unsafe_allow_html=True)
-            col_b.button("원문 보기", key=f"cite_{idx}_{c['n']}", width="stretch",
-                         on_click=open_detail, args=(c["announcement_id"], resp["citations"]))
-        st.caption(f"응답 {resp.get('latency_ms', 0) / 1000:.1f}초 · 참조 공고 {len(resp.get('citations', []))}건")
+            col_b.button("원문 보기", key=f"cite_{idx}_{c['n']}", type="primary", width="stretch",
+                         on_click=open_detail, args=(c["announcement_id"], citations))
+        st.caption(f"응답 {resp.get('latency_ms', 0) / 1000:.1f}초 · 참조 공고 {len(citations)}건")
 
     elif t == "no_answer":
-        st.markdown(ui.type_badge("no_answer"), unsafe_allow_html=True)
-        st.info(resp.get("answer", "보유한 공고에서 근거를 찾지 못했습니다."))
+        with st.container(key=f"answer_{idx}"):
+            st.markdown(ui.type_badge("no_answer"), unsafe_allow_html=True)
+            st.markdown(ui.esc(resp.get("answer") or "보유한 공고에서 근거를 찾지 못했습니다."))
 
     elif t == "error":
         st.error(resp.get("error_message") or "답변을 만들지 못했습니다.")
 
 
-def render_notice_list():
+def render_notice_card(n: dict, key: str, citations: list[dict]) -> None:
+    """공고 한 건을 상태·마감·제목·기관과 '상세 보기' 버튼으로 그립니다.
+
+    Args:
+        n: 공고 카드 정보(서버의 notices 항목 모양).
+        key: 버튼 key. 목록마다 겹치지 않게 앞머리를 다르게 줍니다.
+        citations: 상세를 열 때 함께 넘길 출처 목록.
+    """
+    cite = f" <span class='cite'>출처 {n['cited_n']}</span>" if n.get("cited_n") else ""
+    # 접수 전 공고는 언제부터 신청할 수 있는지 알 수 있게 기간을 함께 보여 줍니다.
+    period = (f"신청 {ui.esc(n.get('apply_start'))} ~ {ui.esc(n['apply_end'])}" if n["status"] == "upcoming"
+              else f"마감 {ui.esc(n['apply_end'])}")
+    st.markdown(
+        f"{ui.status_badge(n['status'])} <span class='meta'>{n.get('d_day') or ''}</span>{cite}"
+        f"<div class='title'>{ui.esc(n['title'])}</div>"
+        f"<div class='meta'>{ui.esc(n['agency'])} · {ui.esc(n['category'])} · {period}</div>",
+        unsafe_allow_html=True)
+    st.button("상세 보기", key=key, on_click=open_detail, args=(n["announcement_id"], citations))
+
+
+def render_home_board() -> None:
+    """질문을 하기 전, 오른쪽에 접수 중인 공고 몇 건을 보여 줍니다.
+
+    서버에 목록 API가 없으면 빈 목록이 오므로 안내 문구만 보여 줍니다.
+    """
+    st.markdown("<div class='sheet-head'>접수 중인 공고</div>", unsafe_allow_html=True)
+    notices = api_client.home_notices("soon") or api_client.home_notices("new")
+    if not notices:
+        st.markdown("<p class='quiet'>질문하면 조건에 맞는 공고가 여기 표시됩니다.</p>", unsafe_allow_html=True)
+        return
+    st.caption("질문을 하면 이 목록이 조건에 맞는 공고로 바뀝니다.")
+    for n in notices:
+        render_notice_card(n, f"home_{n['announcement_id']}", [])
+
+
+def render_notice_list() -> None:
+    """가장 최근 답변의 관련 공고 목록을 그립니다."""
     item = latest()
     notices = item["resp"].get("notices", []) if item else []
     if not notices:
-        st.caption("질문과 관련된 공고가 있으면 여기에 표시됩니다.")
+        st.markdown("<p class='quiet'>관련 공고가 여기 표시됩니다.</p>", unsafe_allow_html=True)
         return
 
     st.markdown(f"**관련 공고** <span class='meta'>{len(notices)}건</span>", unsafe_allow_html=True)
     for n in notices:
         with st.container(border=True):
-            cite = f" <span class='cite'>출처 {n['cited_n']}</span>" if n.get("cited_n") else ""
-            # 접수 전 공고는 언제부터 신청할 수 있는지 알 수 있게 기간을 함께 보여 줍니다.
-            period = (f"신청 {ui.esc(n['apply_start'])} ~ {ui.esc(n['apply_end'])}" if n["status"] == "upcoming"
-                      else f"마감 {ui.esc(n['apply_end'])}")
-            st.markdown(
-                f"{ui.status_badge(n['status'])} <span class='meta'>{n['d_day'] or ''}</span>{cite}"
-                f"<div class='title'>{ui.esc(n['title'])}</div>"
-                f"<div class='meta'>{ui.esc(n['agency'])} · {ui.esc(n['category'])} · {period}</div>",
-                unsafe_allow_html=True)
-            st.button("상세 보기", key=f"detail_{n['announcement_id']}",
-                      on_click=open_detail, args=(n["announcement_id"], item["resp"].get("citations", [])))
+            render_notice_card(n, f"detail_{n['announcement_id']}", item["resp"].get("citations", []))
 
 
 def render_detail(announcement_id: str) -> None:
@@ -186,14 +229,14 @@ def render_detail(announcement_id: str) -> None:
     st.markdown(f"{ui.status_badge(n['status'])} <span class='meta'>{n['announcement_id']}</span>",
                 unsafe_allow_html=True)
     st.markdown(f"#### {ui.esc(n['title'])}")
-    with st.container(border=True):
-        st.markdown(
-            f"<span class='meta'>기관</span>&nbsp;&nbsp;{ui.esc(n['agency'])}<br>"
-            f"<span class='meta'>신청기간</span>&nbsp;&nbsp;{ui.esc(n['apply_start'])} ~ {ui.esc(n['apply_end'])}<br>"
-            f"<span class='meta'>지원대상</span>&nbsp;&nbsp;{ui.esc(n['target_text'])}<br>"
-            f"<span class='meta'>지역</span>&nbsp;&nbsp;{ui.esc(', '.join(n['regions']))}<br>"
-            f"<span class='meta'>지원분야</span>&nbsp;&nbsp;{ui.esc(n['category'])}",
-            unsafe_allow_html=True)
+    st.markdown(
+        f"<div class='info-grid'>"
+        f"<span class='meta'>기관</span>&nbsp;&nbsp;{ui.esc(n['agency'])}<br>"
+        f"<span class='meta'>신청기간</span>&nbsp;&nbsp;{ui.esc(n['apply_start'])} ~ {ui.esc(n['apply_end'])}<br>"
+        f"<span class='meta'>지원대상</span>&nbsp;&nbsp;{ui.esc(n['target_text'])}<br>"
+        f"<span class='meta'>지역</span>&nbsp;&nbsp;{ui.esc(', '.join(n['regions']))}<br>"
+        f"<span class='meta'>지원분야</span>&nbsp;&nbsp;{ui.esc(n['category'])}</div>",
+        unsafe_allow_html=True)
     st.markdown("**공고 본문**")
     if n.get("body"):
         st.caption("근거가 된 문단과 그 앞뒤만 보여 줍니다. 공고 전체 본문은 아닙니다.")
@@ -221,6 +264,7 @@ def render_lineage(citations: list[dict]) -> None:
     """답변 → 공고 → 검색용 문단 → 원래 표 순서로 데이터가 이어진 길을 보여 줍니다.
 
     검색 저장소가 Qdrant가 아니면 서버가 qdrant 를 null 로 주므로 그 단계를 건너뜁니다.
+    유사도 점수는 팀 결정에 따라 보여 주지 않습니다.
     """
     with st.expander("데이터 계보 펼치기"):
         st.caption("이 답변에 쓴 문단이 어디에서 왔는지 거꾸로 따라갑니다. "
@@ -240,13 +284,11 @@ def render_lineage(citations: list[dict]) -> None:
                 st.markdown(f"- 검색용 문단 (Qdrant 청크): `{payload['chunk_id']}` · "
                             f"{ui.esc(payload['section_title'])}", unsafe_allow_html=True)
                 st.caption("Qdrant는 검색용으로 문단을 넣어 둔 저장소입니다.")
-            st.markdown("- 원래 저장된 표 (RDB)")
-            st.markdown("**document_chunks** · 본문을 나눈 문단 한 줄")
-            st.json(rdb["document_chunks"])
-            st.markdown("**documents** · 원본 파일")
+            st.markdown("<div class='section-label'>원래 저장된 표 (RDB)</div>", unsafe_allow_html=True)
+            tables = ui.kv_table("document_chunks · 본문을 나눈 문단 한 줄", rdb["document_chunks"])
             if rdb["documents"]:
-                st.json(rdb["documents"])
-            else:
+                tables += ui.kv_table("documents · 원본 파일", rdb["documents"])
+            tables += ui.kv_table("announcements · 공고 정보", rdb["announcements"])
+            st.markdown(tables, unsafe_allow_html=True)
+            if not rdb["documents"]:
                 st.caption("첨부 파일이 아니라 기업마당이 제공한 사업개요에서 온 문단입니다.")
-            st.markdown("**announcements** · 공고 정보")
-            st.json(rdb["announcements"])

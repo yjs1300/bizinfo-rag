@@ -1,0 +1,13 @@
+[
+  {
+    "question_id": "Q10",
+    "target": "sql",
+    "answer": "10건",
+    "answer_type": "",
+    "cited_ids": [],
+    "notice_ids": [],
+    "latency_ms": 1,
+    "input_tokens": 0,
+    "output_tokens": 0
+  }
+]

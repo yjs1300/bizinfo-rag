@@ -1,0 +1,38 @@
+{
+  "m1_rag_cited": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q6"
+  ],
+  "m1_rag_notices": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q6",
+    "Q7"
+  ],
+  "m1_total": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q5",
+    "Q6",
+    "Q7"
+  ],
+  "no_answer_ok": [
+    "Q8",
+    "Q9"
+  ],
+  "no_answer_total": [
+    "Q8",
+    "Q9"
+  ],
+  "false_refusals": [
+    "Q5"
+  ],
+  "rag_latency_median_ms": 2653.5
+}
